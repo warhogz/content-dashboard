@@ -14,7 +14,7 @@ import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { getPublicCardsViewModel, type CardSortMode, type ContentMode, type ProjectScope, type PublicDashboardFilters } from "@/lib/public-cards";
 import { CardTypeRow, ContentCard, StatusRow } from "@/lib/types";
 
-const heroStatusSlugs = ["done", "waiting-feedback", "revisions"] as const;
+const heroStatusSlugs = ["done", "waiting-feedback", "revisions", "target", "trial"] as const;
 const PUBLIC_DASHBOARD_STATE_KEY = "public-dashboard-state";
 
 const defaultFilters: PublicDashboardFilters = {
@@ -85,14 +85,18 @@ export function PublicDashboard({
   );
 
   const heroStats = useMemo(() => {
-    return heroStatusSlugs.map((slug) => {
+    // A status that is not in the database yet (or is hidden from the public page) gets no counter.
+    return heroStatusSlugs.flatMap((slug) => {
       const status = statuses.find((item) => item.slug === slug);
-      return {
-        slug,
-        title: status?.title ?? slug,
-        color: status?.color ?? "#64748b",
-        count: status ? model.activeProjectCards.filter((card) => card.status_id === status.id).length : 0
-      };
+      if (!status) return [];
+      return [
+        {
+          slug,
+          title: status.title,
+          color: status.color,
+          count: model.activeProjectCards.filter((card) => card.status_id === status.id).length
+        }
+      ];
     });
   }, [model.activeProjectCards, statuses]);
 
@@ -155,7 +159,7 @@ export function PublicDashboard({
               ))}
             </div>
           ) : (
-            <div className="grid w-full gap-3 sm:grid-cols-3">
+            <div className="grid w-full gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {heroStats.map((item) => (
                 <div
                   key={item.slug}

@@ -5,7 +5,7 @@ import { ARCHIVE_STATUS_SLUG, STATUS_PRIORITY } from "@/lib/types";
 export default async function CanvasPage() {
   const { statuses, types, cards } = await getDashboardData();
 
-  const canvasStatusSlugs = new Set(["done", "waiting-feedback", "revisions"]);
+  const canvasStatusSlugs = new Set(["done", "waiting-feedback", "revisions", "target", "trial"]);
   const activeStatuses = [...statuses]
     .filter((status) => status.show_on_public && status.slug !== ARCHIVE_STATUS_SLUG && canvasStatusSlugs.has(status.slug))
     .sort((a, b) => {
