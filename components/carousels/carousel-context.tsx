@@ -1,0 +1,25 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { CarouselPatch } from "@/lib/supabase/carousel-actions";
+import { CarouselRow, CarouselStatusEventRow, CarouselStatusRow } from "@/lib/types";
+
+export type CarouselStore = {
+  editable: boolean;
+  statuses: CarouselStatusRow[];
+  statusById: Map<string, CarouselStatusRow>;
+  events: CarouselStatusEventRow[];
+  now: Date;
+  update: (id: string, patch: CarouselPatch) => Promise<boolean>;
+  open: (carousel: CarouselRow) => void;
+  edit: (carousel: CarouselRow) => void;
+  uploadImage: (file: File) => Promise<string | null>;
+};
+
+export const CarouselStoreContext = createContext<CarouselStore | null>(null);
+
+export function useCarouselStore() {
+  const store = useContext(CarouselStoreContext);
+  if (!store) throw new Error("CarouselStoreContext is missing");
+  return store;
+}

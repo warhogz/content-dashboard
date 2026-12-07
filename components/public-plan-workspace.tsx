@@ -678,6 +678,9 @@ export function PublicPlanWorkspace({ weeks }: { weeks: PlannerWeekSummary[] }) 
               <Link href="/press" className={modeLinkClass(false)} style={{ color: "var(--theme-text-muted)", background: "transparent" }}>
                 Пресса
               </Link>
+              <Link href="/carousels" className={modeLinkClass(false)} style={{ color: "var(--theme-text-muted)", background: "transparent" }}>
+                Carousels
+              </Link>
               <span
                 className={modeLinkClass(true)}
                 style={{

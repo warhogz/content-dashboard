@@ -421,6 +421,9 @@ export function AdminPlanWorkspace({
               <Link href="/admin/press" className="rounded-full px-4 py-2 text-sm font-medium transition" style={navPill(false)}>
                 Press
               </Link>
+              <Link href="/admin/carousels" className="rounded-full px-4 py-2 text-sm font-medium transition" style={navPill(false)}>
+                Carousels
+              </Link>
               <span className="rounded-full px-4 py-2 text-sm font-medium" style={navPill(true)}>
                 Plan
               </span>

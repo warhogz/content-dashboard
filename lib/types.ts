@@ -125,6 +125,64 @@ export interface MediaOutletRow {
   updated_at?: string;
 }
 
+export type CarouselFlag = "no_photos" | "need_drawing" | "need_video" | "waiting_reply" | "urgent";
+
+export interface CarouselStatusRow {
+  id: string;
+  title: string;
+  slug: string;
+  color: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CarouselRow {
+  id: string;
+  project_key: ProjectKey;
+  number: number;
+  title: string;
+  project: string | null;
+  cover_url: string | null;
+  preview_url: string | null;
+  slides_count: number | null;
+  videos_count: number | null;
+  status_id: string;
+  status_changed_at: string;
+  flags: CarouselFlag[];
+  dropbox_url: string | null;
+  figma_url: string | null;
+  texts_url: string | null;
+  instagram_url: string | null;
+  designer: string | null;
+  copywriter: string | null;
+  created_on: string;
+  ready_at: string | null;
+  publish_on: string | null;
+  published_at: string | null;
+  notes: string | null;
+  is_hidden: boolean;
+  is_archived: boolean;
+  feed_card_id: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CarouselStatusEventRow {
+  id: string;
+  carousel_id: string;
+  status_id: string | null;
+  status_title: string;
+  changed_at: string;
+}
+
+export interface CarouselsData {
+  statuses: CarouselStatusRow[];
+  carousels: CarouselRow[];
+  events: CarouselStatusEventRow[];
+}
+
 export interface PlanWeekRow {
   id: string;
   project_key: ProjectKey;

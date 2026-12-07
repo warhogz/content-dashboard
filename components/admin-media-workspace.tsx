@@ -79,6 +79,9 @@ export function AdminMediaWorkspace({
               >
                 Press
               </span>
+              <Link href="/admin/carousels" className="rounded-full px-3 py-2 text-sm font-medium transition sm:px-4" style={{ color: "var(--theme-text-muted)" }}>
+                Carousels
+              </Link>
               <Link href="/admin/plan" className="rounded-full px-3 py-2 text-sm font-medium transition sm:px-4" style={{ color: "var(--theme-text-muted)" }}>
                 Plan
               </Link>

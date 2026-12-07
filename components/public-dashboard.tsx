@@ -253,6 +253,16 @@ export function PublicDashboard({
                 Press
               </Link>
               <Link
+                href="/carousels"
+                className={modeLinkClass(false)}
+                style={{
+                  color: "var(--theme-text-muted)",
+                  background: "transparent"
+                }}
+              >
+                Carousels
+              </Link>
+              <Link
                 href="/plan"
                 className={modeLinkClass(false)}
                 style={{

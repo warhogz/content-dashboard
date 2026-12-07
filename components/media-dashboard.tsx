@@ -202,6 +202,9 @@ export function MediaDashboard({ outlets }: { outlets: MediaOutletRow[] }) {
               >
                 Press
               </span>
+              <Link href="/carousels" className={modeLinkClass(false)} style={{ color: "var(--theme-text-muted)", background: "transparent" }}>
+                Carousels
+              </Link>
               <Link href="/plan" className={modeLinkClass(false)} style={{ color: "var(--theme-text-muted)", background: "transparent" }}>
                 Plan
               </Link>
