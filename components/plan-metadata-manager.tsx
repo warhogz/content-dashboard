@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { Pencil, X } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { mergeCatalogValues } from "@/lib/plan/catalogs";
@@ -75,13 +75,19 @@ function CatalogSection({
   }
 
   return (
-    <section>
-      <h3 className="text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">{title}</h3>
-      <p className="mt-0.5 text-[13px] text-[var(--ink-faint)]">{hint}</p>
+    <section className="glass noise flex flex-col rounded-[28px] p-5 sm:rounded-[32px] sm:p-7">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="display text-[26px] sm:text-[30px]">{title}</h2>
+          <p className="mt-1.5 text-[13px] text-[var(--ink-soft)]">{hint}</p>
+        </div>
+        <span className="num shrink-0 text-[44px] text-[var(--ink-faint)]">{values.length}</span>
+      </div>
 
-      <form onSubmit={submit} className="mt-3 flex gap-2">
-        <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={editing ? `Новое название для «${editing}»` : placeholder} className="field h-11 rounded-full px-4" />
+      <form onSubmit={submit} className="mt-5 flex flex-wrap gap-2">
+        <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={editing ? `Новое название для «${editing}»` : placeholder} className="field h-11 min-w-[140px] flex-1 rounded-full bg-white/80 px-4" />
         <Button type="submit" size="md" className="h-11 rounded-full px-5" disabled={pending || !draft.trim()}>
+          {editing ? null : <Plus className="h-4 w-4" />}
           {editing ? "Сохранить" : "Добавить"}
         </Button>
         {editing ? (
@@ -98,9 +104,9 @@ function CatalogSection({
         ) : null}
       </form>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         {values.map((value) => (
-          <span key={value} className="chip h-9 gap-1 pr-1.5" data-active={editing === value}>
+          <span key={value} className="chip h-10 gap-0.5 pr-1 animate-[popIn_.4s_var(--spring)_both]" data-active={editing === value}>
             {value}
             <button
               type="button"
@@ -109,7 +115,7 @@ function CatalogSection({
                 setEditing(value);
                 setDraft(value);
               }}
-              className="grid h-6 w-6 place-items-center rounded-full opacity-60 hover:opacity-100"
+              className="grid h-8 w-8 place-items-center rounded-full opacity-60 transition hover:bg-[rgba(18,17,19,.06)] hover:opacity-100 active:scale-90"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -118,7 +124,7 @@ function CatalogSection({
               aria-label={`Удалить «${value}»`}
               disabled={pending}
               onClick={() => remove(value)}
-              className="grid h-6 w-6 place-items-center rounded-full opacity-60 hover:opacity-100"
+              className="grid h-8 w-8 place-items-center rounded-full opacity-60 transition hover:bg-[rgba(18,17,19,.06)] hover:opacity-100 active:scale-90"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -133,7 +139,7 @@ function CatalogSection({
 /** Lists of projects and rooms used in the reel editor and the plan. */
 export function PlanMetadataManager({ catalogs }: { catalogs: PlanMetadataCatalogs }) {
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
       {SECTIONS.map((section) => (
         <CatalogSection key={section.kind} {...section} initial={catalogs[section.kind]} />
       ))}

@@ -149,7 +149,7 @@ export function AdminBloggerEditor({
       title={statusColorLabels[color]}
       aria-pressed={statusColor === color}
       onClick={() => setStatusColor(color)}
-      className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition"
+      className="flex h-10 w-10 items-center justify-center rounded-full border-2 transition-transform duration-300 [transition-timing-function:var(--spring)] hover:scale-110"
       style={{ borderColor: statusColor === color ? "var(--ink)" : "transparent" }}
     >
       <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: mediaStatusColorMap[color] }}>
@@ -164,7 +164,7 @@ export function AdminBloggerEditor({
       onClose={() => onOpenChange(false)}
       size="lg"
       title={blogger ? "Блогер" : "Новый блогер"}
-      subtitle="Справа видно, как будет выглядеть карточка"
+      subtitle={<><span className="md:hidden">Имя, охват, цена и статус переговоров</span><span className="hidden md:inline">Справа видно, как будет выглядеть карточка</span></>}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
@@ -176,14 +176,14 @@ export function AdminBloggerEditor({
         </>
       }
     >
-      <form id="blogger-editor" onSubmit={handleSubmit} className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
+      <form id="blogger-editor" onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[minmax(0,1fr)_300px]">
         <input type="hidden" name="id" defaultValue={blogger?.id || ""} />
         <input type="hidden" name="avatar_url" value={avatarUrl} />
         <input type="hidden" name="status_color" value={statusColor} />
         <input type="hidden" name="material_type" value={materialType} />
         <input type="hidden" name="material_url" value={materialType === "none" ? "" : materialUrl} />
 
-        <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 gap-3">
           <FormBlock title="Профиль">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Имя" className="sm:col-span-2">
@@ -243,7 +243,7 @@ export function AdminBloggerEditor({
           <FormBlock title="Фото">
             <div className="flex gap-2">
               <input className="field" value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="Ссылка на фото" />
-              <label className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--hair-strong)] bg-white px-4 text-[14px] font-semibold text-[var(--ink)] hover:border-[var(--ink-soft)]">
+              <label className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[14px] bg-[var(--ink)] px-4 text-[14px] font-medium text-white transition active:scale-95">
                 <Upload className="h-4 w-4" />
                 Файл
                 <input type="file" accept="image/*" className="hidden" onChange={(event) => event.target.files?.[0] && uploadImage(event.target.files[0])} />
@@ -254,7 +254,7 @@ export function AdminBloggerEditor({
 
         <div className="hidden min-w-0 md:block">
           <div className="sticky top-0 space-y-3">
-            <div className="eyebrow">Так будет выглядеть</div>
+            <div className="flex items-center gap-2 pl-1 text-[12px] text-[var(--ink-soft)]"><span className="dot-live" />Так будет выглядеть</div>
             <BloggerCard blogger={previewBlogger} />
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { todayIso as appTodayIso } from "@/lib/time";
 import { createSupabaseServerClient, hasSupabase } from "@/lib/supabase/server";
 import { getPlanMetadataCatalogs } from "@/lib/supabase/plan-catalogs";
 import { plannedDayIso } from "@/lib/plan/dates";
@@ -163,8 +164,7 @@ function buildScheduledDateMap(weeks: PlannerWeekLite[], entries: PlannerEntryLi
   const weeksById = new Map(weeks.map((week) => [week.id, week]));
   const upcomingByCardId = new Map<string, string>();
   const fallbackByCardId = new Map<string, string>();
-  const today = new Date();
-  const todayIso = `${today.getFullYear()}-${`${today.getMonth() + 1}`.padStart(2, "0")}-${`${today.getDate()}`.padStart(2, "0")}`;
+  const todayIso = appTodayIso();
 
   for (const entry of entries) {
     if (entry.role !== "main") continue;

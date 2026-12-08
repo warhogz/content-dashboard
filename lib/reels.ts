@@ -1,3 +1,4 @@
+import { calendarDay } from "@/lib/time";
 import { ARCHIVE_STATUS_SLUG, ContentCard, StatusRow } from "@/lib/types";
 
 /* ---------- The three states of a reel ---------- */
@@ -63,10 +64,10 @@ const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "и�
 
 export function shortDate(value: string | null | undefined) {
   if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}${sameYear ? "" : ` ${date.getFullYear()}`}`;
+  const day = calendarDay(value);
+  if (!day) return "";
+  const sameYear = day.year === calendarDay()?.year;
+  return `${day.day} ${MONTHS[day.month]}${sameYear ? "" : ` ${day.year}`}`;
 }
 
 /* ---------- REF links ---------- */

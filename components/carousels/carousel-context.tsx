@@ -23,3 +23,17 @@ export function useCarouselStore() {
   if (!store) throw new Error("CarouselStoreContext is missing");
   return store;
 }
+
+/* ---------- Picking carousels for the PDF ---------- */
+
+export type CarouselPick = {
+  picking: boolean;
+  picked: Set<string>;
+  toggle: (id: string) => void;
+};
+
+export const CarouselPickContext = createContext<CarouselPick>({ picking: false, picked: new Set(), toggle: () => undefined });
+
+export function useCarouselPick() {
+  return useContext(CarouselPickContext);
+}

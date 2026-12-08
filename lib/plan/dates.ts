@@ -1,3 +1,4 @@
+import { todayIso } from "@/lib/time";
 import { PlannedDay, PlannedWeek } from "@/lib/types";
 
 const monthMap: Record<string, number> = {
@@ -100,11 +101,7 @@ export function formatPlannedDateRuShort(value: string | null | undefined) {
 }
 
 function localTodayIso() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = `${now.getMonth() + 1}`.padStart(2, "0");
-  const day = `${now.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return todayIso();
 }
 
 export function isPlannedDateActive(value: string | null | undefined) {

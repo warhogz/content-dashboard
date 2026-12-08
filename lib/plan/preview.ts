@@ -2,6 +2,7 @@ import { getMockData } from "@/lib/mock-data";
 import { applySet, toPlanCard, type PlanCard, type PlanSnapshot, type SlotPos } from "@/lib/plan/board";
 import { plannerDayOrder, planWeekOfDate, toIsoDate } from "@/lib/plan/dates";
 import type { ProjectKey } from "@/lib/types";
+import { todayDate } from "@/lib/time";
 
 // Local preview without Supabase: a small plan built from the demo reels so both pages can be tried out.
 export function getPreviewPlanSnapshot(withLibrary: boolean): PlanSnapshot {
@@ -11,7 +12,7 @@ export function getPreviewPlanSnapshot(withLibrary: boolean): PlanSnapshot {
     cards[card.id] = card;
   }
 
-  const current = planWeekOfDate(toIsoDate(new Date()));
+  const current = planWeekOfDate(toIsoDate(todayDate()));
   let slots = {};
   const fill = (account: ProjectKey, ids: string[], pos: SlotPos) => {
     const usable = ids.filter((id) => cards[id] && !cards[id].is_archived);

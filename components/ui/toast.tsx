@@ -24,16 +24,10 @@ export function ToastProvider({ children }: React.PropsWithChildren) {
         {items.map((item) => (
           <div
             key={item.id}
-            className="rounded-2xl border p-4"
-            style={{
-              borderColor: "var(--theme-border)",
-              background: "var(--theme-panel-bg)",
-              color: "var(--theme-text)",
-              boxShadow: "var(--theme-shadow-lift)"
-            }}
+            className="rounded-[22px] bg-[rgba(18,17,19,.88)] px-5 py-4 text-white shadow-[0_24px_60px_-16px_rgba(18,17,19,.6)] backdrop-blur-xl [animation:toastIn_.45s_var(--spring)_both]"
           >
-            <div className="text-sm font-semibold">{item.title}</div>
-            {item.description ? <div className="mt-1 text-sm" style={{ color: "var(--theme-text-muted)" }}>{item.description}</div> : null}
+            <div className="text-[14px] font-medium">{item.title}</div>
+            {item.description ? <div className="mt-1 text-[13px] text-white/65">{item.description}</div> : null}
           </div>
         ))}
       </div>

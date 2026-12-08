@@ -1,17 +1,24 @@
 "use client";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, CalendarDays, CircleCheck, FileDown, FlaskConical, ImageOff, Plus, Search, Send, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
 import { useToast } from "@/components/ui/toast";
-import { ReelCard } from "@/components/reels/reel-card";
+import { Atmosphere } from "@/components/atmosphere";
+import { calendarDay } from "@/lib/time";
+import { useCountUp } from "@/components/use-count-up";
+import { ReelCard, ReelCover } from "@/components/reels/reel-card";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { ReelEditor } from "@/components/reels/reel-editor";
 import { deleteCardAction, duplicateCardAction, setReelPublishedAction, setReelStateAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
-import { isNewReel, READY_STATUS_SLUG, reelState, sortReels, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { isNewReel, NEW_FOR_DAYS, READY_STATUS_SLUG, reelState, sortReels, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
+import { upcomingPlanWeek } from "@/lib/plan/week";
 import { plural } from "@/lib/carousels";
+import type { PlanCard, PlanSlots } from "@/lib/plan/board";
 import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, StatusRow } from "@/lib/types";
 
 type Tab = "all" | "new" | ReelState;
@@ -25,66 +32,11 @@ const TABS: Array<{ value: Tab; label: string }> = [
   { value: "trash", label: "Корзина" }
 ];
 
-const PUBLISH: Array<{ value: PublishFilter; label: string }> = [
-  { value: "no", label: "Не опубликованы" },
-  { value: "yes", label: "Опубликованы" }
-];
-
-type Counts = Record<Tab, number>;
-type TileDef = {
-  key: string;
-  label: string;
-  background: string;
-  dark?: boolean;
-  value: (counts: Counts, published: number) => number;
-  hint: (counts: Counts, published: number) => string;
-  isActive: (tab: Tab, publish: PublishFilter) => boolean;
-  apply: (active: boolean, setTab: (tab: Tab) => void, setPublish: (value: PublishFilter) => void) => void;
-};
-
-// Big count tiles on top; a tap filters the list, a second tap clears it.
-const TILES: TileDef[] = [
-  {
-    key: "new",
-    label: "Новые за неделю",
-    background: "var(--tile-dark)",
-    dark: true,
-    value: (c) => c.new,
-    hint: () => "идут первыми",
-    isActive: (tab) => tab === "new",
-    apply: (active, setTab, setPublish) => { setTab(active ? "all" : "new"); setPublish("any"); }
-  },
-  {
-    key: "ready",
-    label: "Готовы к публикации",
-    background: "var(--tile-green)",
-    value: (c) => c.ready,
-    hint: () => "роликов",
-    isActive: (tab) => tab === "ready",
-    apply: (active, setTab, setPublish) => { setTab(active ? "all" : "ready"); setPublish("any"); }
-  },
-  {
-    key: "trial",
-    label: "Пробный режим",
-    background: "var(--tile-peach)",
-    value: (c) => c.trial,
-    hint: () => "роликов",
-    isActive: (tab) => tab === "trial",
-    apply: (active, setTab, setPublish) => { setTab(active ? "all" : "trial"); setPublish("any"); }
-  },
-  {
-    key: "published",
-    label: "Опубликовано",
-    background: "var(--tile-sky)",
-    value: (_c, p) => p,
-    hint: (c, p) => `из ${c.all}`,
-    isActive: (tab, publish) => tab === "all" && publish === "yes",
-    apply: (active, setTab, setPublish) => { setTab("all"); setPublish(active ? "any" : "yes"); }
-  }
-];
+const FEED_TITLE: Record<Tab, string> = { all: "Все ролики", new: "Новые", ready: "Готовы к публикации", trial: "Пробный режим", trash: "Корзина" };
 
 const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const DAY = 86_400_000;
 
 function formData(values: Record<string, string>) {
   const data = new FormData();
@@ -92,11 +44,66 @@ function formData(values: Record<string, string>) {
   return data;
 }
 
+function ts(value: string | null | undefined) {
+  const time = value ? Date.parse(value) : NaN;
+  return Number.isFinite(time) ? time : 0;
+}
+
+/* ---------- Stat tiles ---------- */
+
+function TileHead({ icon, title, sub, dark, corner }: { icon: React.ReactNode; title: string; sub: string; dark?: boolean; corner?: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5 sm:items-center">
+      <span className={cn("hidden h-9 w-9 shrink-0 place-items-center rounded-full backdrop-blur sm:grid", dark ? "bg-white/[.12]" : "bg-white/45")}>{icon}</span>
+      <div className="min-w-0 leading-tight">
+        <div className="text-[14px] font-medium leading-[1.15] sm:truncate sm:text-[15px] sm:leading-tight">{title}</div>
+        <div className={cn("mt-0.5 line-clamp-2 text-[11.5px] leading-snug sm:mt-0 sm:truncate sm:text-[12px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{sub}</div>
+      </div>
+      <span className="ml-auto shrink-0">
+        {corner ?? (
+          <span className={cn("hidden h-9 w-9 place-items-center rounded-full sm:grid", dark ? "bg-white/[.16]" : "bg-white/60")}>
+            <ArrowUpRight className="arrow-turn h-4 w-4" />
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function Big({ value, unit, dark }: { value: number; unit: React.ReactNode; dark?: boolean }) {
+  const shown = useCountUp(value);
+  return (
+    <div className="flex items-end gap-2.5">
+      <span className="num text-[52px] sm:text-[84px]">{shown}</span>
+      <span className={cn("mb-1 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
+    </div>
+  );
+}
+
+function Tile({ className, active, onClick, index, children }: { className: string; active: boolean; onClick: () => void; index: number; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-active={active}
+      aria-pressed={active}
+      className={cn("tile tile-hover rv group flex min-h-[150px] flex-col justify-between rounded-[24px] p-3.5 text-left sm:min-h-[212px] sm:rounded-[28px] sm:p-5", className)}
+      style={{ "--i": index } as React.CSSProperties}
+    >
+      <span className="sheen" />
+      {children}
+    </button>
+  );
+}
+
+/* ---------- Page ---------- */
+
 export function ReelsPage({
   cards,
   statuses,
   types,
   catalogs,
+  plan,
   editable,
   preview
 }: {
@@ -104,6 +111,7 @@ export function ReelsPage({
   statuses: StatusRow[];
   types: CardTypeRow[];
   catalogs?: PlanMetadataCatalogs;
+  plan?: { slots: PlanSlots; cards: Record<string, PlanCard> };
   editable: boolean;
   preview: boolean;
 }) {
@@ -120,7 +128,10 @@ export function ReelsPage({
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [lastOpenId, setLastOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ card: ContentCard | null } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [now] = useState(() => Date.now());
 
   const statusById = useMemo(() => new Map(statuses.map((status) => [status.id, status])), [statuses]);
@@ -130,11 +141,17 @@ export function ReelsPage({
   const scoped = useMemo(() => items.filter((card) => (card.project_key || "main") === account && (editable || !card.is_hidden)), [items, account, editable]);
 
   const todayLabel = useMemo(() => {
-    const d = new Date(now);
-    return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+    const d = calendarDay(now);
+    return d ? `${WEEKDAYS[d.weekday]}, ${d.day} ${MONTHS_GEN[d.month]}` : "";
   }, [now]);
 
-  const publishedCount = useMemo(() => scoped.filter((card) => card.published_at && stateOf(card) !== "trash").length, [scoped, stateOf]);
+  const live = useMemo(() => scoped.filter((card) => stateOf(card) !== "trash"), [scoped, stateOf]);
+  // «Выложен» = has a published mark. In «Пробный режим» that means posted as a trial reel,
+  // in «Готов» it means posted for everyone («Опубликован»).
+  const postedCount = useMemo(() => live.filter((card) => card.published_at).length, [live]);
+  const publishedCount = useMemo(() => live.filter((card) => card.published_at && stateOf(card) === "ready").length, [live, stateOf]);
+  const trialPosted = useMemo(() => live.filter((card) => card.published_at && stateOf(card) === "trial").length, [live, stateOf]);
+  const readyWaiting = useMemo(() => live.filter((card) => !card.published_at && stateOf(card) === "ready").length, [live, stateOf]);
 
   const counts = useMemo(() => {
     const result: Record<Tab, number> = { all: 0, new: 0, ready: 0, trial: 0, trash: 0 };
@@ -148,6 +165,35 @@ export function ReelsPage({
     }
     return result;
   }, [scoped, stateOf, now]);
+
+  /* Small charts drawn from real data */
+  const addedByDay = useMemo(() => {
+    const days = Array.from({ length: 14 }, () => false);
+    for (const card of live) {
+      const age = Math.floor((now - ts(card.created_at)) / DAY);
+      if (age >= 0 && age < 14) days[13 - age] = true;
+    }
+    return days;
+  }, [live, now]);
+  const addedByWeek = useMemo(() => {
+    const weeks = Array.from({ length: 6 }, () => 0);
+    for (const card of live) {
+      const age = Math.floor((now - ts(card.created_at)) / (7 * DAY));
+      if (age >= 0 && age < 6) weeks[5 - age] += 1;
+    }
+    const max = Math.max(1, ...weeks);
+    return weeks.map((value) => value / max);
+  }, [live, now]);
+  const trialCovers = useMemo(() => live.filter((card) => stateOf(card) === "trial" && card.thumbnail_url).slice(0, 3), [live, stateOf]);
+  const publishedShare = counts.ready ? publishedCount / counts.ready : 0;
+
+  const newestCover = useMemo(() => {
+    const newest = [...live].filter((card) => card.thumbnail_url).sort((a, b) => ts(b.created_at) - ts(a.created_at))[0];
+    return newest?.thumbnail_url ? resolveCardPreviewUrl(newest.thumbnail_url, { variant: "canvas-512" }) : null;
+  }, [live]);
+
+  const week = useMemo(() => (plan ? upcomingPlanWeek(plan.slots, plan.cards, account, new Date(now)) : null), [plan, account, now]);
+  const weekPlanned = week ? week.filter((day) => day.card).length : 0;
 
   const usedTypes = useMemo(() => {
     const ids = new Set(scoped.map((card) => card.type_id));
@@ -169,6 +215,35 @@ export function ReelsPage({
     });
     return sortReels(filtered, now);
   }, [scoped, stateOf, tab, publish, typeId, deferredQuery, now]);
+
+  /* ---------- Picking reels for the PDF ---------- */
+
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  const selecting = picking || picked.length > 0;
+
+  useEffect(() => {
+    document.body.dataset.selecting = selecting ? "true" : "false";
+    return () => {
+      delete document.body.dataset.selecting;
+    };
+  }, [selecting]);
+
+  const togglePick = useCallback((card: ContentCard) => {
+    setPicked((prev) => (prev.includes(card.id) ? prev.filter((id) => id !== card.id) : [...prev, card.id]));
+  }, []);
+
+  const stopPicking = useCallback(() => {
+    setPicking(false);
+    setPicked([]);
+  }, []);
+
+  const exportPdf = useCallback(() => {
+    if (!picked.length) return;
+    // Keep the order the reels are shown in.
+    const order = visible.map((card) => card.id).filter((id) => pickedSet.has(id));
+    const rest = picked.filter((id) => !order.includes(id));
+    router.push(`/print/reels?account=${account}&ids=${[...order, ...rest].join(",")}`);
+  }, [picked, pickedSet, visible, router, account]);
 
   /* ---------- Changes: shown at once, rolled back if the server says no ---------- */
 
@@ -217,7 +292,7 @@ export function ReelsPage({
               status_changed_at: nowIso,
               status_id: statuses.find((status) => status.slug === (state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG))?.id ?? card.status_id
             };
-      run(card, change, () => setReelStateAction(card.id, state), state === "trash" ? "Перенесено в корзину" : state === "trial" ? "Теперь в «Пробном режиме»" : "Теперь «Готов к публикации»");
+      run(card, change, () => setReelStateAction(card.id, state), state === "trash" ? "Перенесено в корзину" : state === "trial" ? "Теперь в «Пробном режиме»" : card.published_at ? "Теперь «Опубликован» для всех" : "Теперь «Готов к публикации»");
     },
     [run, stateOf, statuses]
   );
@@ -253,119 +328,340 @@ export function ReelsPage({
     [togglePublished, setState, run, router, toast]
   );
 
-  const openCard = useCallback((card: ContentCard) => setOpenId(card.id), []);
-  const opened = openId ? items.find((card) => card.id === openId) ?? null : null;
+  const openCard = useCallback((card: ContentCard) => {
+    setOpenId(card.id);
+    setLastOpenId(card.id);
+  }, []);
+  const viewerId = openId ?? lastOpenId;
+  const viewed = viewerId ? items.find((card) => card.id === viewerId) ?? null : null;
   const filtersOn = tab !== "all" || publish !== "any" || typeId || query;
 
+  const pickTab = (next: Tab) => {
+    setTab((current) => (current === next ? "all" : next));
+    setPublish("any");
+  };
+
+  const summary =
+    counts.all === 0
+      ? "роликов пока нет"
+      : [counts.new ? `${counts.new} ${plural(counts.new, "новый", "новых", "новых")}` : null, counts.trial ? `${counts.trial} в пробном` : null].filter(Boolean).join(", ") ||
+        `${counts.all} ${plural(counts.all, "ролик", "ролика", "роликов")}`;
+
   return (
-    <main className="page-shell pb-16 pt-5 sm:pt-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="page-shell pb-24 pt-6 sm:pt-10">
+      <Atmosphere image={newestCover} blobs={false} />
+
+      {/* ---------- Hero ---------- */}
+      <section className={cn("grid items-end gap-6", week && "lg:grid-cols-[minmax(0,1fr)_540px]")}>
         <div>
-          <div className="eyebrow">{todayLabel}</div>
-          <h1 className="display mt-2 text-[44px] sm:text-[60px]">
-            Рилс <span className="text-[var(--ink-faint)]">{ACCOUNT_LABEL[account]}</span>
+          <div className="rv flex items-center gap-2.5 text-[13px] font-medium text-[rgba(18,17,19,.62)]" style={{ "--i": 1 } as React.CSSProperties}>
+            <span className="dot-live" />
+            {todayLabel}
+          </div>
+          <h1 className="display rv mt-3 text-[38px] sm:mt-4 sm:text-[68px]" style={{ "--i": 2 } as React.CSSProperties}>
+            Рилс {ACCOUNT_LABEL[account]}
+            <span className="display-sub mt-1 text-[26px] tracking-[-0.035em] sm:text-[68px] sm:tracking-[-0.045em]">{summary}</span>
           </h1>
-        </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <label className="relative flex-1 sm:w-72 sm:flex-none">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-faint)]" />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск" className="field rounded-full bg-white/80 pl-11" type="search" />
-          </label>
-          {editable ? (
-            <button type="button" onClick={() => setEditing({ card: null })} className="inline-flex h-[46px] shrink-0 items-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-medium text-white active:scale-[0.98]">
-              <Plus className="h-5 w-5" /> <span className="hidden sm:inline">Добавить ролик</span>
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {TILES.map((tile) => {
-          const active = tile.isActive(tab, publish);
-          return (
+          <div className="rv mt-7 hidden flex-wrap gap-2.5 sm:flex" style={{ "--i": 3 } as React.CSSProperties}>
             <button
-              key={tile.key}
               type="button"
-              onClick={() => tile.apply(active, setTab, setPublish)}
-              className={cn("tile relative flex min-h-[112px] flex-col justify-between p-4 text-left transition sm:min-h-[150px] sm:p-5", active && "ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg)]")}
-              style={{ background: tile.background, color: tile.dark ? "#fff" : "var(--ink)" }}
+              onClick={() => pickTab("trial")}
+              className="group inline-flex h-12 items-center gap-2.5 rounded-full bg-[var(--ink)] pl-5 pr-2 text-[14px] font-medium text-white transition active:scale-95"
             >
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-[13px] font-medium sm:text-[14px]" style={{ opacity: tile.dark ? 0.75 : 0.7 }}>
-                  {tile.label}
-                </span>
-                <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full sm:h-9 sm:w-9", tile.dark ? "bg-white/10" : "bg-white/70")}>
-                  <ArrowUpRight className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="flex items-end gap-2">
-                <span className="num text-[38px] leading-none sm:text-[56px]">{tile.value(counts, publishedCount)}</span>
-                <span className="mb-1 truncate text-[12px] sm:text-[13px]" style={{ opacity: tile.dark ? 0.6 : 0.55 }}>
-                  {tile.hint(counts, publishedCount)}
-                </span>
-              </div>
+              Пробный режим
+              <span className="wine grid h-8 w-8 place-items-center rounded-full">
+                <ArrowUpRight className="arrow-turn h-4 w-4" />
+              </span>
             </button>
-          );
-        })}
-      </section>
-
-      <div className="sticky top-0 z-30 -mx-4 mt-5 bg-[rgba(236,238,240,.88)] px-4 py-3 sm:-mx-6 sm:px-6 md:top-[76px] lg:-mx-10 lg:px-10">
-        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1">
-          {TABS.map((item) => (
-            <button key={item.value} type="button" className="chip" data-active={tab === item.value} onClick={() => setTab(item.value)}>
-              {item.label}
-              <span className="chip-count">{counts[item.value]}</span>
-            </button>
-          ))}
-          <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" />
-          {PUBLISH.map((item) => (
-            <button key={item.value} type="button" className="chip" data-active={publish === item.value && item.value !== "any"} onClick={() => setPublish(publish === item.value ? "any" : item.value)}>
-              {item.label}
-            </button>
-          ))}
-          {usedTypes.length > 1 ? (
-            <select value={typeId} onChange={(event) => setTypeId(event.target.value)} className="chip shrink-0 appearance-none pr-4">
-              <option value="">Все форматы</option>
-              {usedTypes.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.title}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          {filtersOn ? (
             <button
               type="button"
               onClick={() => {
                 setTab("all");
-                setPublish("any");
-                setTypeId("");
-                setQuery("");
+                setPublish((current) => (current === "no" ? "any" : "no"));
               }}
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)]"
+              className={cn(
+                "inline-flex h-12 items-center rounded-full px-5 text-[14px] font-medium shadow-[var(--shadow-1)] transition active:scale-95",
+                publish === "no" ? "bg-[var(--ink)] text-white" : "bg-white/80"
+              )}
             >
-              <X className="h-3.5 w-3.5" /> Сбросить
+              Не выложены · {counts.all - postedCount}
             </button>
-          ) : null}
+            {editable ? (
+              <button type="button" onClick={() => setEditing({ card: null })} className="wine inline-flex h-12 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition active:scale-95">
+                <Plus className="h-[18px] w-[18px]" /> Добавить ролик
+              </button>
+            ) : null}
+          </div>
         </div>
+
+        {week ? (
+          <div className="glass noise rv hidden rounded-[36px] p-[22px] lg:block" style={{ "--i": 3 } as React.CSSProperties}>
+            <Link href={editable ? "/admin/plan" : "/plan"} className="group flex items-center gap-2.5">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-[rgba(18,17,19,.05)]">
+                <CalendarDays className="h-[17px] w-[17px]" strokeWidth={1.6} />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-[15px] font-medium">Эта неделя</span>
+                <span className="block text-[12px] text-[var(--ink-soft)]">
+                  {weekPlanned} из 4 дней запланированы
+                </span>
+              </span>
+              <span className="icon-btn ml-auto h-9 w-9">
+                <ArrowUpRight className="arrow-turn h-4 w-4" />
+              </span>
+            </Link>
+            <div className="mt-[18px] grid grid-cols-4 gap-2.5">
+              {week.map((day) => (
+                <div key={day.iso} className="group/day min-w-0">
+                  <div className="mb-2 flex items-center justify-between whitespace-nowrap text-[12px] text-[var(--ink-soft)]">
+                    <b className={cn("font-medium text-[var(--ink)]", day.today && "wine rounded-full px-2 py-px text-white")}>{day.label}</b>
+                    {day.today ? <span>сегодня</span> : null}
+                  </div>
+                  {day.card ? (
+                    <div className={cn("relative aspect-[4/5] overflow-hidden rounded-2xl", day.today && "outline outline-2 outline-offset-[3px] outline-[var(--wine)]")}>
+                      <ReelCover src={day.card.thumbnail_url} alt={day.card.title} className="absolute inset-0" imgClassName="transition-transform duration-700 group-hover/day:scale-[1.06]" />
+                      <div className="frost absolute inset-x-1.5 bottom-1.5 truncate rounded-[10px] px-2 py-1.5 text-[11px] font-medium">{day.card.title}</div>
+                    </div>
+                  ) : (
+                    <div className="grid aspect-[4/5] place-items-center rounded-2xl border border-dashed border-[rgba(18,17,19,.15)] bg-[repeating-linear-gradient(135deg,rgba(18,17,19,.035)_0_6px,transparent_6px_12px)] text-[12px] text-[var(--ink-faint)]">
+                      свободно
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* ---------- Tiles ---------- */}
+      <section className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-[1.15fr_1fr_1fr_1.2fr]">
+        <Tile className="t-wine" active={tab === "new"} onClick={() => pickTab("new")} index={4}>
+          <TileHead dark icon={<Sparkles className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Новые" sub={`за ${NEW_FOR_DAYS} дней`} />
+          <div>
+            <Big dark value={counts.new} unit={<>идут<br />первыми</>} />
+            <div className="mt-2.5 grid grid-cols-7 gap-1 sm:mt-3.5 sm:grid-cols-[repeat(14,minmax(0,1fr))] sm:gap-[5px]">
+              {addedByDay.map((on, index) => (
+                <i
+                  key={index}
+                  className={cn("aspect-square rounded-full", index < 7 && "hidden sm:block", on ? "bg-white shadow-[0_0_10px_rgba(255,210,220,.9)] [animation:twinkle_2.6s_ease-in-out_infinite]" : "bg-white/[.16]")}
+                  style={on ? { animationDelay: `${(index % 4) * 0.4}s` } : undefined}
+                />
+              ))}
+            </div>
+          </div>
+        </Tile>
+
+        <Tile className="t-green" active={tab === "ready"} onClick={() => pickTab("ready")} index={5}>
+          <TileHead icon={<CircleCheck className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Готовы" sub="к публикации" />
+          <div className="flex items-end">
+            <Big value={readyWaiting} unit={<>{plural(readyWaiting, "ролик", "ролика", "роликов")}<br />ждут</>} />
+            <div className="ml-auto hidden h-11 w-24 items-end gap-1 sm:flex" title="Новые ролики по неделям">
+              {addedByWeek.map((height, index) => (
+                <i
+                  key={index}
+                  className={cn("flex-1 origin-bottom rounded-[4px] [animation:growY_1s_var(--spring)_both]", index >= 4 ? "bg-[var(--ink)]" : "bg-[rgba(18,17,19,.12)]")}
+                  style={{ height: `${Math.max(12, height * 100)}%`, animationDelay: `${0.4 + index * 0.08}s` }}
+                />
+              ))}
+            </div>
+          </div>
+        </Tile>
+
+        <Tile className="t-peach" active={tab === "trial"} onClick={() => pickTab("trial")} index={6}>
+          <TileHead
+            icon={<FlaskConical className="h-[17px] w-[17px]" strokeWidth={1.6} />}
+            title="Пробный режим"
+            sub={counts.trial ? `выложено пробно: ${trialPosted} из ${counts.trial}` : "тестируем"}
+          />
+          <div className="flex items-end">
+            <Big value={counts.trial} unit={plural(counts.trial, "ролик", "ролика", "роликов")} />
+            {trialCovers.length ? (
+              <div className="mb-1 ml-auto hidden -space-x-3 sm:flex">
+                {trialCovers.map((card, index) => (
+                  <ReelCover
+                    key={card.id}
+                    src={card.thumbnail_url}
+                    alt=""
+                    className="h-12 w-10 rounded-xl shadow-[0_0_0_2px_rgba(255,255,255,.8),0_6px_14px_-6px_rgba(0,0,0,.4)] [animation:rise_.7s_var(--spring)_both]"
+                    imgClassName=""
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </Tile>
+
+        <Tile className="t-glass" active={tab === "ready" && publish === "yes"} onClick={() => { const on = tab === "ready" && publish === "yes"; setTab(on ? "all" : "ready"); setPublish(on ? "any" : "yes"); }} index={7}>
+          <TileHead
+            icon={<Send className="h-[17px] w-[17px]" strokeWidth={1.6} />}
+            title="Опубликовано"
+            sub="для всех подписчиков"
+            corner={<span className="inline-flex h-[22px] items-center rounded-full bg-[rgba(18,17,19,.06)] px-2 text-[11px] font-semibold">{Math.round(publishedShare * 100)}%</span>}
+          />
+          <div>
+            <Big value={publishedCount} unit={`из ${counts.ready} готовых`} />
+            <div className="mt-2.5 grid grid-cols-10 gap-[3px] sm:mt-3.5 sm:gap-1">
+              {Array.from({ length: 10 }, (_, index) => {
+                const on = index < Math.round(publishedShare * 10);
+                return (
+                  <i
+                    key={index}
+                    className={cn("h-[18px] rounded-md sm:h-7 sm:rounded-lg", on ? "bg-[image:var(--wine-grad)] [animation:rise_.6s_var(--spring)_both]" : "bg-[rgba(18,17,19,.06)]")}
+                    style={on ? { animationDelay: `${0.4 + index * 0.07}s` } : undefined}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </Tile>
+      </section>
+
+      {/* ---------- Feed ---------- */}
+      <section className="mt-8 sm:mt-12">
+        <div className="rv flex flex-wrap items-center gap-3" style={{ "--i": 8 } as React.CSSProperties}>
+          <h2 className="whitespace-nowrap text-[24px] font-medium tracking-[-0.035em] sm:text-[28px]">
+            {FEED_TITLE[tab]} <span className="font-normal text-[var(--ink-faint)]">{visible.length}</span>
+          </h2>
+
+          <div className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:px-0">
+            {TABS.map((item) => (
+              <button key={item.value} type="button" className="chip" data-active={tab === item.value} onClick={() => setTab(item.value)}>
+                {item.label}
+                <span className="chip-count">{counts[item.value]}</span>
+              </button>
+            ))}
+            <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" />
+            {(["no", "yes"] as const).map((value) => (
+              <button key={value} type="button" className="chip" data-active={publish === value} onClick={() => setPublish(publish === value ? "any" : value)}>
+                {value === "no" ? "Не выложены" : "Выложены"}
+              </button>
+            ))}
+            {usedTypes.length > 1 ? (
+              <select value={typeId} onChange={(event) => setTypeId(event.target.value)} className="chip shrink-0 appearance-none pr-4" aria-label="Формат">
+                <option value="">Все форматы</option>
+                {usedTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.title}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {filtersOn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("all");
+                  setPublish("any");
+                  setTypeId("");
+                  setQuery("");
+                }}
+                className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)]"
+              >
+                <X className="h-3.5 w-3.5" /> Сбросить
+              </button>
+            ) : null}
+          </div>
+
+          <div className="ml-auto flex items-center gap-2">
+            <label className="relative hidden sm:block">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[var(--ink-faint)]" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск" className="field h-11 w-56 rounded-full bg-white/80 pl-11 xl:w-60" type="search" />
+            </label>
+            {editable ? (
+              <button type="button" onClick={() => setEditing({ card: null })} className="wine grid h-10 w-10 place-items-center rounded-full sm:hidden" aria-label="Добавить ролик">
+                <Plus className="h-5 w-5" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => (selecting ? stopPicking() : setPicking(true))}
+              className={cn(
+                "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-all sm:h-11 sm:px-[18px] sm:text-[14px]",
+                selecting ? "bg-[var(--ink)] text-white" : "bg-white/80 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)]"
+              )}
+            >
+              <CircleCheck className="h-4 w-4" strokeWidth={1.8} />
+              {selecting ? "Отмена" : "Выбрать"}
+            </button>
+          </div>
+
+          <label className="relative order-4 w-full sm:hidden">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-faint)]" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск" className="field h-11 rounded-full bg-white/80 pl-11" type="search" />
+          </label>
+        </div>
+
+        {visible.length ? (
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-6 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
+            {visible.map((card, index) => (
+              <ReelCard
+                key={card.id}
+                card={card}
+                state={stateOf(card)}
+                editable={editable}
+                index={index}
+                picked={pickedSet.has(card.id)}
+                picking={selecting}
+                onOpen={openCard}
+                onPick={togglePick}
+                onTogglePublished={togglePublished}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-16 grid place-items-center text-center">
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-white/70 text-[var(--ink-faint)]">
+              <ImageOff className="h-6 w-6" strokeWidth={1.5} />
+            </span>
+            <div className="display mt-4 text-[28px]">Здесь пока пусто</div>
+            <p className="mt-2 text-[14px] text-[var(--ink-soft)]">{filtersOn ? "Под эти фильтры ничего не подходит." : "Роликов в этом аккаунте ещё нет."}</p>
+          </div>
+        )}
+      </section>
+
+      {/* ---------- Selection bar ---------- */}
+      <div
+        className={cn(
+          "no-print fixed inset-x-3 z-40 flex items-center gap-2 rounded-full bg-[linear-gradient(180deg,rgba(28,26,28,.88),rgba(18,17,19,.94))] py-2 pl-5 pr-2 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_24px_60px_-16px_rgba(18,17,19,.6)] backdrop-blur-xl transition-[transform,opacity] duration-500 [transition-timing-function:var(--spring)] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2",
+          selecting ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-[140%] opacity-0"
+        )}
+        style={{ bottom: "max(16px, calc(env(safe-area-inset-bottom) + 12px))" }}
+      >
+        <div className="flex items-baseline gap-2 whitespace-nowrap text-[14px] text-white/70">
+          <b key={picked.length} className="inline-block text-[22px] font-normal tracking-[-0.03em] text-white [animation:bump_.35s_var(--spring)]">
+            {picked.length}
+          </b>
+          {picked.length ? "выбрано" : "выбери ролики"}
+        </div>
+        <button type="button" onClick={() => setPicked(visible.map((card) => card.id))} className="ml-2 hidden h-11 rounded-full px-4 text-[14px] text-white/80 transition hover:bg-white/10 hover:text-white sm:block">
+          Выбрать все
+        </button>
+        <button type="button" onClick={stopPicking} className="h-11 rounded-full px-3 text-[14px] text-white/80 transition hover:bg-white/10 hover:text-white sm:px-4">
+          Отмена
+        </button>
+        <button
+          type="button"
+          disabled={!picked.length}
+          onClick={exportPdf}
+          className="wine ml-auto inline-flex h-12 items-center gap-3 whitespace-nowrap rounded-full pl-5 pr-2.5 text-[15px] font-medium transition disabled:opacity-40 sm:ml-1"
+        >
+          <span><span className="hidden sm:inline">Экспорт в </span>PDF</span>
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
+            <FileDown className="h-4 w-4" />
+          </span>
+        </button>
       </div>
 
-      {visible.length ? (
-        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {visible.map((card) => (
-            <ReelCard key={card.id} card={card} state={stateOf(card)} isNew={isNewReel(card, now)} editable={editable} onOpen={openCard} onTogglePublished={togglePublished} />
-          ))}
-        </div>
-      ) : (
-        <div className="mt-16 text-center">
-          <div className="display text-[32px]">Здесь пока пусто</div>
-          <p className="mt-2 text-[14px] text-[var(--ink-soft)]">{filtersOn ? "Под эти фильтры ничего не подходит." : "Роликов в этом аккаунте ещё нет."}</p>
-        </div>
-      )}
-
-      {opened ? (
-        <ReelViewer card={opened} state={stateOf(opened)} type={typeById.get(opened.type_id)} editable={editable} onClose={() => setOpenId(null)} actions={actions} />
-      ) : null}
+      <ReelViewer
+        open={Boolean(openId)}
+        card={viewed}
+        state={viewed ? stateOf(viewed) : "ready"}
+        type={viewed ? typeById.get(viewed.type_id) : undefined}
+        editable={editable}
+        onClose={() => setOpenId(null)}
+        actions={actions}
+      />
 
       {editable && editing ? (
         <ReelEditor

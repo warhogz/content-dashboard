@@ -31,19 +31,11 @@ export function useAccount() {
 export function AccountSwitch({ className = "" }: { className?: string }) {
   const { account, setAccount } = useAccount();
   return (
-    <div className={`inline-flex rounded-full bg-white/80 p-1 ${className}`} role="radiogroup" aria-label="Аккаунт">
+    <div className={`seg ${className}`} role="radiogroup" aria-label="Аккаунт">
       {(["main", "mena"] as ProjectKey[]).map((key) => {
         const active = key === account;
         return (
-          <button
-            key={key}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => setAccount(key)}
-            className="h-8 min-w-[54px] rounded-full px-3 text-[13px] font-medium transition"
-            style={{ background: active ? "var(--ink)" : "transparent", color: active ? "#fff" : "var(--ink-soft)" }}
-          >
+          <button key={key} type="button" role="radio" aria-checked={active} data-active={active} onClick={() => setAccount(key)} className="!h-8 !min-w-[48px] md:!h-9 md:!min-w-[52px]">
             {ACCOUNT_LABEL[key]}
           </button>
         );

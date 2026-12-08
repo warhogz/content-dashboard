@@ -232,11 +232,11 @@ export function AdminMediaEditor({
         </>
       }
     >
-      <form id="media-editor" onSubmit={handleSubmit} className="grid gap-8 md:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="grid min-w-0 gap-6">
+      <form id="media-editor" onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 gap-3">
           <FormBlock title="Быстрое заполнение" note="Скопируй сообщение с предложением целиком: ссылки, аудитория, цены, условия и срок разберутся сами.">
             <textarea className={`${input} min-h-32`} value={pasteText} onChange={(event) => setPasteText(event.target.value)} placeholder="Ответ от … — медиаплощадки о …" />
-            <Button type="button" className="w-full rounded-full sm:w-auto sm:justify-self-start" onClick={applyPastedText} disabled={!pasteText.trim()}>
+            <Button type="button" variant="accent" className="w-full sm:w-auto sm:justify-self-start" onClick={applyPastedText} disabled={!pasteText.trim()}>
               <Sparkles className="h-4 w-4" />
               Разобрать текст
             </Button>
@@ -299,7 +299,7 @@ export function AdminMediaEditor({
                   title={statusColorLabels[color]}
                   aria-pressed={draft.status_color === color}
                   onClick={() => set("status_color")(color)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform duration-300 [transition-timing-function:var(--spring)] hover:scale-110"
                   style={{ borderColor: draft.status_color === color ? "var(--ink)" : "transparent" }}
                 >
                   <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: mediaStatusColorMap[color] }}>
@@ -354,7 +354,7 @@ export function AdminMediaEditor({
             <Field label="Логотип">
               <div className="flex gap-2">
                 <input className={input} {...bind("logo_url")} placeholder="Ссылка на логотип" />
-                <span className="relative inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--hair-strong)] bg-white px-4 text-[14px] font-semibold text-[var(--ink)] hover:border-[var(--ink-soft)]">
+                <span className="relative inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[14px] bg-[var(--ink)] px-4 text-[14px] font-medium text-white transition active:scale-95">
                   <Upload className="h-4 w-4" />
                   Файл
                   <input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => event.target.files?.[0] && uploadLogo(event.target.files[0])} />
@@ -370,7 +370,7 @@ export function AdminMediaEditor({
 
         <div className="hidden min-w-0 md:block">
           <div className="sticky top-0 space-y-3">
-            <div className="eyebrow">Так будет выглядеть</div>
+            <div className="flex items-center gap-2 pl-1 text-[12px] text-[var(--ink-soft)]"><span className="dot-live" />Так будет выглядеть</div>
             <MediaOutletCard outlet={previewOutlet} interactive={false} />
           </div>
         </div>

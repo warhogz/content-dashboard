@@ -3,11 +3,13 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Users } from "lucide-react";
+import { useCountUp } from "@/components/use-count-up";
 import { BloggerCard } from "@/components/blogger-card";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Chip, ChipRow, EmptyNote, PageHead, SearchField, StatTile, StatTiles } from "@/components/section-kit";
+import { AddPill, Chip, ChipRow, EmptyNote, PageHead, SearchField, StatTile, StatTiles } from "@/components/section-kit";
 import { Button } from "@/components/ui/button";
+import { plural } from "@/lib/carousels";
 import { useToast } from "@/components/ui/toast";
 import { deleteBloggerAction } from "@/lib/supabase/blogger-actions";
 import { formatAudience, mediaStatusColorMap } from "@/lib/media";
@@ -16,12 +18,18 @@ import { BloggerRow } from "@/lib/types";
 // The editor is only needed in edit mode, so it is loaded on demand.
 const AdminBloggerEditor = dynamic(() => import("@/components/admin-blogger-editor").then((mod) => mod.AdminBloggerEditor), { ssr: false });
 
+function Reach({ total }: { total: number }) {
+  const shown = useCountUp(total, { duration: 1100 });
+  return <>{formatAudience(shown) || "0"}</>;
+}
+
 // One page for both modes: view (/bloggers) and edit (/admin/bloggers).
 export function BloggersDashboard({ bloggers, editable = false }: { bloggers: BloggerRow[]; editable?: boolean }) {
   const router = useRouter();
   const { push: notify } = useToast();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [materialOnly, setMaterialOnly] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<BloggerRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<BloggerRow | null>(null);
@@ -41,16 +49,20 @@ export function BloggersDashboard({ bloggers, editable = false }: { bloggers: Bl
     const query = search.trim().toLowerCase();
     const list = bloggers.filter((blogger) => {
       if (statusFilter && (blogger.status || "").trim() !== statusFilter) return false;
+      if (materialOnly && !(blogger.material_type !== "none" && blogger.material_url)) return false;
       if (!query) return true;
       return `${blogger.display_name} ${blogger.username || ""}`.toLowerCase().includes(query);
     });
     if (!editable) return list;
     // In edit mode the most recently changed come first.
     return [...list].sort((a, b) => ((a.updated_at || a.created_at || "") < (b.updated_at || b.created_at || "") ? 1 : -1));
-  }, [bloggers, search, statusFilter, editable]);
+  }, [bloggers, search, statusFilter, materialOnly, editable]);
 
   const withMaterial = bloggers.filter((item) => item.material_type !== "none" && item.material_url).length;
-  const reach = formatAudience(bloggers.reduce((sum, item) => sum + (item.followers || 0), 0));
+  const reachTotal = bloggers.reduce((sum, item) => sum + (item.followers || 0), 0);
+  const summary = bloggers.length
+    ? [`${bloggers.length} ${plural(bloggers.length, "блогер", "блогера", "блогеров")}`, reachTotal ? `охват ${formatAudience(reachTotal)}` : null].filter(Boolean).join(" · ")
+    : "пока никого";
 
   const openEditor = useCallback((blogger: BloggerRow | null) => {
     setEditing(blogger);
@@ -66,30 +78,33 @@ export function BloggersDashboard({ bloggers, editable = false }: { bloggers: Bl
   };
 
   return (
-    <main className="page-shell pb-16">
+    <main className="page-shell pb-24">
       <PageHead
         title="Блогеры"
-        actions={
-          editable ? (
-            <Button onClick={() => openEditor(null)}>
-              <Plus className="h-4 w-4" />
-              Блогер
-            </Button>
-          ) : null
-        }
+        sub={summary}
+        eyebrow={editable ? "Реклама · правка" : "Реклама"}
+        actions={editable ? <AddPill label="Блогер" onClick={() => openEditor(null)} /> : null}
       />
 
       <StatTiles>
-        <StatTile tone="green" label="Всего блогеров" value={bloggers.length} />
-        <StatTile tone="peach" label="Общий охват" value={reach || "0"} unit="подп." />
-        <StatTile tone="rose" label="С материалом" value={withMaterial} />
+        <StatTile index={0} tone="wine" label="Всего блогеров" value={bloggers.length} />
+        <StatTile index={1} tone="peach" label="Общий охват" value={<Reach total={reachTotal} />} unit="подписчиков" />
+        <StatTile
+          index={2}
+          tone="green"
+          label="С материалом"
+          value={withMaterial}
+          unit="сценарий или видео"
+          shortUnit={" "}
+          active={materialOnly}
+          onClick={withMaterial ? () => setMaterialOnly((current) => !current) : undefined}
+        />
       </StatTiles>
 
-      <div className="mb-6 space-y-3">
-        <SearchField className="md:max-w-[360px]" value={search} onChange={setSearch} placeholder="Имя или @username" />
+      <div className="rv mb-4 flex flex-col gap-2.5 sm:mb-6 sm:gap-3 lg:flex-row lg:items-center" style={{ "--i": 8 } as React.CSSProperties}>
         {statusOptions.length ? (
-          <ChipRow>
-            <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>
+          <ChipRow className="min-w-0 flex-1">
+            <Chip active={!statusFilter} onClick={() => setStatusFilter("")} count={bloggers.length}>
               Все
             </Chip>
             {statusOptions.map((status) => (
@@ -98,23 +113,27 @@ export function BloggersDashboard({ bloggers, editable = false }: { bloggers: Bl
               </Chip>
             ))}
           </ChipRow>
-        ) : null}
+        ) : (
+          <div className="hidden flex-1 lg:block" />
+        )}
+        <SearchField className="w-full lg:w-[300px]" value={search} onChange={setSearch} placeholder="Имя или @username" />
       </div>
 
       {filtered.length ? (
-        <section className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
-          {filtered.map((blogger) => (
+        <section className="grid gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4">
+          {filtered.map((blogger, index) => (
             <BloggerCard
               key={blogger.id}
               blogger={blogger}
+              index={index}
               footer={
                 editable ? (
                   <>
-                    <Button variant="secondary" size="sm" className="flex-1" onClick={() => openEditor(blogger)}>
+                    <Button variant="secondary" size="sm" className="h-10 flex-1" onClick={() => openEditor(blogger)}>
                       <Pencil className="h-4 w-4" />
                       Изменить
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(blogger)} aria-label="Удалить">
+                    <Button variant="ghost" size="sm" className="h-10 w-10 px-0" onClick={() => setConfirmDelete(blogger)} aria-label="Удалить">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </>
@@ -125,8 +144,32 @@ export function BloggersDashboard({ bloggers, editable = false }: { bloggers: Bl
         </section>
       ) : (
         <EmptyNote
+          icon={<Users className="h-6 w-6" strokeWidth={1.6} />}
           title={bloggers.length ? "Никого не нашлось" : "Пока нет блогеров"}
-          text={bloggers.length ? "Попробуй другой статус или запрос." : editable ? "Нажми «Блогер», чтобы добавить первого." : "Блогеры добавляются в режиме правки."}
+          text={
+            bloggers.length
+              ? "Попробуй другой статус, фильтр или запрос."
+              : editable
+                ? "Добавь первого: имя, @username, охват и цену. Карточка соберётся сама."
+                : "Здесь появятся блогеры для рекламы: охват, цена и статус переговоров."
+          }
+          action={
+            bloggers.length ? (
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("");
+                  setMaterialOnly(false);
+                }}
+              >
+                Сбросить фильтры
+              </button>
+            ) : editable ? (
+              <AddPill label="Добавить блогера" onClick={() => openEditor(null)} />
+            ) : null
+          }
         />
       )}
 

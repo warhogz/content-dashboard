@@ -33,27 +33,29 @@ const LibraryItem = memo(function LibraryItem({
         event.dataTransfer.setData(PLAN_DND_TYPE, JSON.stringify({ card: card.id }));
         event.dataTransfer.effectAllowed = "copyMove";
       }}
-      className={cn("group min-w-0 text-left", current && "pointer-events-none")}
+      className={cn("group min-w-0 text-left transition-transform duration-300 [transition-timing-function:var(--spring)] active:scale-95", draggable && "cursor-grab active:cursor-grabbing", current && "pointer-events-none")}
       title={card.title}
     >
-      <div className="relative">
-        <PlanCover
-          card={card}
-          className={cn(
-            "w-full rounded-[14px] transition group-hover:brightness-95",
-            current && "ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-white"
-          )}
-        />
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-[16px] shadow-[0_1px_2px_rgba(18,17,19,.06),0_8px_18px_-10px_rgba(18,17,19,.35)] transition-[transform,box-shadow] duration-500 [transition-timing-function:var(--spring)] group-hover:-translate-y-0.5 group-hover:shadow-[var(--shadow-2)]",
+          current && "outline outline-2 outline-offset-2 outline-[var(--ink)]"
+        )}
+      >
+        <PlanCover card={card} className="aspect-[4/5] w-full" imgClassName="group-hover:scale-[1.06]" />
         {planned || card.status_slug === "trial" ? (
-          <div className="absolute left-1 top-1 flex flex-col items-start gap-1">
-            {planned ? <span className="rounded-full bg-[var(--accent-lime,#d4f25a)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink)]">в плане</span> : null}
-            {card.status_slug === "trial" ? (
-              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[var(--ink)]">пробный</span>
-            ) : null}
+          <div className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
+            {planned ? <span className="wine rounded-full px-2 py-0.5 text-[10px] font-medium">в плане</span> : null}
+            {card.status_slug === "trial" ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">пробный</span> : null}
+          </div>
+        ) : null}
+        {current ? (
+          <div className="absolute inset-0 grid place-items-center bg-[rgba(18,17,19,.28)]">
+            <span className="frost rounded-full px-2.5 py-1 text-[11px] font-medium">стоит сейчас</span>
           </div>
         ) : null}
       </div>
-      <div className="mt-1.5 line-clamp-2 text-[12px] font-semibold leading-tight text-[var(--ink)]">{card.title}</div>
+      <div className="mt-1.5 line-clamp-2 px-0.5 text-[12px] font-medium leading-tight tracking-[-0.01em] text-[var(--ink)]">{card.title}</div>
     </button>
   );
 });
@@ -108,8 +110,13 @@ export function PlanLibrary({
     <div className="flex h-full min-h-0 flex-col">
       {desktop ? (
         <div className="px-5 pb-2 pt-5">
-          <div className="text-[12px] font-semibold text-[var(--ink-faint)]">{active ? "Выбран день" : "Ролики"}</div>
-          <div className="mt-0.5 text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">{activeLabel || "Нажмите на день в плане"}</div>
+          <div className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
+            <span className={cn("h-[7px] w-[7px] rounded-full", active ? "dot-live" : "bg-[rgba(18,17,19,.2)]")} />
+            {active ? "Выбран день" : "Ролики"}
+          </div>
+          <div key={activeLabel || "none"} className="mt-1 text-[19px] font-medium leading-tight tracking-[-0.03em] text-[var(--ink)] [animation:fadeUp_.4s_var(--ease)_both]">
+            {activeLabel || "Нажмите на день в плане"}
+          </div>
           {!active ? (
             <p className="mt-1 text-[13px] leading-snug text-[var(--ink-soft)]">Потом нажмите на ролик — или просто перетащите ролик на нужный день.</p>
           ) : null}
@@ -117,19 +124,19 @@ export function PlanLibrary({
       ) : null}
 
       {active && activeCard ? (
-        <div className="mx-4 mt-2 flex items-center gap-3 rounded-[20px] bg-[var(--hair-soft)] p-2.5">
-          <PlanCover card={activeCard} eager className="w-10 rounded-[10px]" />
+        <div key={activeCard.id} className="mx-4 mt-2 flex items-center gap-3 rounded-[22px] bg-white/75 p-2.5 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] [animation:rise_.5s_var(--spring)_both] lg:mx-5">
+          <PlanCover card={activeCard} eager className="aspect-[4/5] w-11 rounded-[12px]" />
           <div className="min-w-0 flex-1">
-            <div className="text-[12px] font-semibold text-[var(--ink-faint)]">Сейчас стоит</div>
-            <div className="truncate text-[14px] font-semibold text-[var(--ink)]">{activeCard.title}</div>
+            <div className="text-[12px] text-[var(--ink-soft)]">Сейчас стоит</div>
+            <div className="truncate text-[14px] font-medium text-[var(--ink)]">{activeCard.title}</div>
             {cardMeta(activeCard) ? <div className="truncate text-[12px] text-[var(--ink-soft)]">{cardMeta(activeCard)}</div> : null}
           </div>
           {active.pos !== 0 ? (
-            <button type="button" onClick={onPromote} className="chip h-9 px-3" data-active="true" title="Поменять местами с главным">
+            <button type="button" onClick={onPromote} className="chip h-9 shrink-0 px-3" data-active="true" title="Поменять местами с главным">
               <ArrowUp className="h-4 w-4" /> Главным
             </button>
           ) : null}
-          <button type="button" onClick={onClear} className="chip h-9 px-3" title="Убрать из плана">
+          <button type="button" onClick={onClear} className="chip h-9 shrink-0 bg-[rgba(18,17,19,.05)] px-3" title="Убрать из плана">
             <X className="h-4 w-4" /> Убрать
           </button>
         </div>
@@ -146,17 +153,17 @@ export function PlanLibrary({
               setLimit(PAGE);
             }}
             placeholder="Найти ролик"
-            className="field h-11 rounded-full pl-10"
+            className="field h-11 rounded-full bg-white/80 pl-10 !text-[16px] sm:!text-[15px]"
           />
         </label>
-        <div className="mt-2 text-[12px] text-[var(--ink-faint)]">
+        <div className="mt-2 px-1 text-[12px] text-[var(--ink-soft)]">
           {active ? (activeCard ? "Нажмите на ролик, чтобы заменить" : "Нажмите на ролик, чтобы поставить") : `${list.length} роликов`}
         </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 lg:px-5">
         {list.length ? (
-          <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 sm:grid-cols-4 lg:grid-cols-3">
+          <div className="grid grid-cols-3 gap-x-2.5 gap-y-3.5 sm:grid-cols-4 lg:grid-cols-3">
             {list.slice(0, limit).map((card) => (
               <LibraryItem
                 key={card.id}

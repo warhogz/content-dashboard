@@ -1,3 +1,4 @@
+import { todayDate } from "@/lib/time";
 import { BloggerStatusColor, MediaAudienceType, MediaOutletRow } from "@/lib/types";
 
 export const mediaAudienceTypes: Array<{ value: MediaAudienceType; label: string; unit: string }> = [
@@ -84,8 +85,7 @@ export function splitLines(value: string | null) {
 }
 
 function startOfToday() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return todayDate();
 }
 
 export function getOfferDeadline(offerUntil: string | null) {
@@ -95,7 +95,7 @@ export function getOfferDeadline(offerUntil: string | null) {
 
   const date = new Date(year, month - 1, day);
   const daysLeft = Math.round((date.getTime() - startOfToday().getTime()) / 86_400_000);
-  const dateLabel = `${day} ${MONTHS_SHORT[month - 1]}${year !== new Date().getFullYear() ? ` ${year}` : ""}`;
+  const dateLabel = `${day} ${MONTHS_SHORT[month - 1]}${year !== todayDate().getFullYear() ? ` ${year}` : ""}`;
 
   if (daysLeft < 0) return { daysLeft, dateLabel, label: `истекло ${dateLabel}`, tone: "expired" as const };
   if (daysLeft === 0) return { daysLeft, dateLabel, label: `до ${dateLabel} · сегодня`, tone: "urgent" as const };

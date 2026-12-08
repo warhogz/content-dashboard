@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition, type FormEvent } from "react";
-import { Check, ImagePlus, Sparkles } from "lucide-react";
+import { ImagePlus, Sparkles } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -11,7 +11,6 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { upsertCardAction } from "@/lib/supabase/card-actions";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
 import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG } from "@/lib/reels";
-import { cn } from "@/lib/utils";
 import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, ProjectKey, StatusRow } from "@/lib/types";
 
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
@@ -24,19 +23,37 @@ function Field({ label, hint, children }: { label: string; hint?: React.ReactNod
   );
 }
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
+function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint?: string }) {
   return (
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      aria-pressed={checked}
-      className={cn("flex h-11 items-center gap-2.5 rounded-full border px-4 text-[14px] font-semibold transition", checked ? "border-[var(--ink)] bg-white" : "border-[var(--hair)] bg-white text-[var(--ink-soft)]")}
-    >
-      <span className={cn("grid h-5 w-5 place-items-center rounded-md border-[1.5px]", checked ? "border-[var(--ink)] bg-[var(--ink)] text-white" : "border-[var(--ink-faint)]")}>
-        {checked ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : null}
+    <div role="presentation" onClick={() => onChange(!checked)} className="flex cursor-pointer select-none items-center gap-3 px-4 py-3">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-medium">{label}</span>
+        {hint ? <span className="block text-[12px] text-[var(--ink-soft)]">{hint}</span> : null}
       </span>
-      {label}
-    </button>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        className="switch"
+        onClick={(event) => {
+          event.stopPropagation();
+          onChange(!checked);
+        }}
+      />
+    </div>
+  );
+}
+
+function Segmented<T extends string | boolean>({ value, options, onChange }: { value: T; options: Array<{ value: T; label: string }>; onChange: (value: T) => void }) {
+  return (
+    <div className="seg grid w-full grid-cols-2">
+      {options.map((option) => (
+        <button key={String(option.value)} type="button" data-active={value === option.value} onClick={() => onChange(option.value)} className="!h-10 justify-center !px-2">
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -137,7 +154,7 @@ export function ReelEditor({
           <Button variant="secondary" size="lg" className="flex-1" onClick={onClose}>
             Отмена
           </Button>
-          <Button size="lg" className="flex-[2]" type="submit" form="reel-editor" disabled={pending || uploading}>
+          <Button size="lg" variant="accent" className="flex-[2]" type="submit" form="reel-editor" disabled={pending || uploading}>
             {pending ? "Сохраняю…" : "Сохранить"}
           </Button>
         </div>
@@ -151,9 +168,9 @@ export function ReelEditor({
         <input type="hidden" name="subtitle" value={card?.subtitle || ""} />
 
         <div className="flex gap-4">
-          <button type="button" onClick={() => fileInput.current?.click()} className="relative w-[96px] shrink-0 overflow-hidden rounded-xl" title="Загрузить обложку">
+          <button type="button" onClick={() => fileInput.current?.click()} className="group relative w-[104px] shrink-0 overflow-hidden rounded-[18px] shadow-[var(--shadow-1)] transition-transform hover:scale-[1.02]" title="Загрузить обложку">
             <ReelCover src={thumbnail} alt="Обложка" className="aspect-[3/4] w-full" />
-            <span className="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-lg bg-white/90 py-1 text-[11px] font-medium">
+            <span className="frost absolute inset-x-1.5 bottom-1.5 flex items-center justify-center gap-1 rounded-[10px] py-1 text-[11px] font-medium">
               <ImagePlus className="h-3.5 w-3.5" /> {uploading ? "…" : "Файл"}
             </span>
           </button>
@@ -176,7 +193,7 @@ export function ReelEditor({
           label="Ссылка на REF (если есть)"
           hint={
             refNote ? (
-              <span className="inline-flex items-center gap-1 font-semibold text-[var(--state-published)]">
+              <span className="inline-flex items-center gap-1 font-medium text-[var(--wine)]">
                 <Sparkles className="h-3.5 w-3.5" /> {refNote}
               </span>
             ) : (
@@ -200,25 +217,17 @@ export function ReelEditor({
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Аккаунт">
-            <div className="grid grid-cols-2 gap-1 rounded-full bg-[#f1f2f3] p-1">
-              {(["main", "mena"] as ProjectKey[]).map((key) => (
-                <button key={key} type="button" onClick={() => setProjectKey(key)} className={cn("h-9 rounded-full text-[14px] font-medium", projectKey === key ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)]")}>
-                  {ACCOUNT_LABEL[key]}
-                </button>
-              ))}
-            </div>
+            <Segmented value={projectKey} onChange={setProjectKey} options={(["main", "mena"] as ProjectKey[]).map((key) => ({ value: key, label: ACCOUNT_LABEL[key] }))} />
           </Field>
           <Field label="Статус">
-            <div className="grid grid-cols-2 gap-1 rounded-full bg-[#f1f2f3] p-1">
-              {[
+            <Segmented
+              value={trial}
+              onChange={setTrial}
+              options={[
                 { value: false, label: "Готов" },
                 { value: true, label: "Пробный" }
-              ].map((option) => (
-                <button key={option.label} type="button" onClick={() => setTrial(option.value)} className={cn("h-9 rounded-full text-[14px] font-medium", trial === option.value ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)]")}>
-                  {option.label}
-                </button>
-              ))}
-            </div>
+              ]}
+            />
           </Field>
         </div>
 
@@ -259,10 +268,10 @@ export function ReelEditor({
           <textarea name="notes" defaultValue={card?.notes || ""} className="field" placeholder="Видно в карточке ролика" />
         </Field>
 
-        <div className="flex flex-wrap gap-2">
-          <Toggle checked={readyForPlan} onChange={setReadyForPlan} label="Можно ставить в план" />
-          <Toggle checked={pinned} onChange={setPinned} label="Закрепить сверху" />
-          <Toggle checked={hidden} onChange={setHidden} label="Скрыть с сайта" />
+        <div className="divide-y divide-[var(--hair)] overflow-hidden rounded-[20px] bg-white shadow-[inset_0_0_0_1px_var(--hair)]">
+          <Toggle checked={readyForPlan} onChange={setReadyForPlan} label="Можно ставить в план" hint="Появится в библиотеке плана" />
+          <Toggle checked={pinned} onChange={setPinned} label="Закрепить сверху" hint="Будет первым в ленте" />
+          <Toggle checked={hidden} onChange={setHidden} label="Скрыть с сайта" hint="Видно только в режиме правки" />
         </div>
       </form>
     </Sheet>

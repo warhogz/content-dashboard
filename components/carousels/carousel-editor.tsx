@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowDown, ArrowUp, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Trash2, Upload } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselCover, FlagChip } from "@/components/carousels/carousel-parts";
-import { Field, FormBlock, Segmented, SelectField, Sheet } from "@/components/section-kit";
+import { Field, FormBlock, SelectField } from "@/components/section-kit";
+import { CarouselSheet as Sheet } from "@/components/carousels/carousel-sheet";
 import { Button } from "@/components/ui/button";
 import { CAROUSEL_FLAGS, CAROUSEL_LINKS, CAROUSEL_SLUG } from "@/lib/carousels";
 import type { CarouselPatch } from "@/lib/supabase/carousel-actions";
@@ -16,8 +17,8 @@ function ImageField({ label, value, onChange }: { label: string; value: string; 
   return (
     <Field label={label}>
       <div className="flex gap-2">
-        <input className="field" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Ссылка из Dropbox" />
-        <span className="relative inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--hair-strong)] bg-white px-4 text-[14px] font-semibold text-[var(--ink)] hover:border-[var(--ink-soft)]">
+        <input className="field !text-[16px] sm:!text-[15px]" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Ссылка из Dropbox" />
+        <span className="relative inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[14px] bg-white px-4 text-[14px] font-medium text-[var(--ink)] shadow-[inset_0_0_0_1px_var(--hair)] transition hover:shadow-[inset_0_0_0_1px_var(--hair-strong)]">
           <Upload className="h-4 w-4" />
           {uploading ? "…" : "Файл"}
           <input
@@ -129,7 +130,7 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
           <Button variant="secondary" onClick={onClose}>
             Отмена
           </Button>
-          <Button type="submit" form="carousel-editor" disabled={saving}>
+          <Button type="submit" variant="accent" form="carousel-editor" disabled={saving}>
             {saving ? "Сохраняю…" : "Сохранить"}
           </Button>
         </>
@@ -137,16 +138,15 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
     >
       <form id="carousel-editor" onSubmit={submit} className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-8">
         <div className="flex items-start gap-4 md:block md:space-y-4">
-          <CarouselCover src={draft.cover_url || null} alt={draft.title} className="aspect-[4/5] w-28 shrink-0 rounded-[20px] md:w-full" />
+          <CarouselCover src={draft.cover_url || null} alt={draft.title} className="aspect-[4/5] w-28 shrink-0 rounded-[22px] shadow-[var(--shadow-1)] md:w-full" />
           <Field label="Аккаунт">
-            <Segmented
-              value={draft.project_key}
-              onChange={(value) => set("project_key", value)}
-              options={[
-                { value: "main", label: "LA" },
-                { value: "mena", label: "Mena" }
-              ]}
-            />
+            <div className="seg w-fit" role="radiogroup">
+              {(["main", "mena"] as const).map((key) => (
+                <button key={key} type="button" role="radio" aria-checked={draft.project_key === key} data-active={draft.project_key === key} onClick={() => set("project_key", key)}>
+                  {key === "main" ? "LA" : "Mena"}
+                </button>
+              ))}
+            </div>
           </Field>
         </div>
 
@@ -154,18 +154,18 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
           <FormBlock title="Главное">
             <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)]">
               <Field label="Номер">
-                <input className="field" type="number" inputMode="numeric" min={1} value={draft.number} onChange={(event) => set("number", event.target.value)} required />
+                <input className="field !text-[16px] sm:!text-[15px]" type="number" inputMode="numeric" min={1} value={draft.number} onChange={(event) => set("number", event.target.value)} required />
               </Field>
               <Field label="Название">
-                <input className="field" value={draft.title} onChange={(event) => set("title", event.target.value)} required />
+                <input className="field !text-[16px] sm:!text-[15px]" value={draft.title} onChange={(event) => set("title", event.target.value)} required />
               </Field>
               <Field label="Проект / дом" className="col-span-2 sm:col-span-1">
-                <input className="field" value={draft.project} onChange={(event) => set("project", event.target.value)} placeholder="Dona Rosa" />
+                <input className="field !text-[16px] sm:!text-[15px]" value={draft.project} onChange={(event) => set("project", event.target.value)} placeholder="Dona Rosa" />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_110px_110px]">
               <Field label="Статус" className="col-span-2 sm:col-span-1">
-                <SelectField value={draft.status_id} onChange={(event) => set("status_id", event.target.value)}>
+                <SelectField className="[&_select]:!text-[16px] sm:[&_select]:!text-[14px]" value={draft.status_id} onChange={(event) => set("status_id", event.target.value)}>
                   {store.statuses.map((status) => (
                     <option key={status.id} value={status.id}>
                       {status.title}
@@ -174,10 +174,10 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
                 </SelectField>
               </Field>
               <Field label="Слайдов">
-                <input className="field" type="number" inputMode="numeric" min={0} value={draft.slides_count} onChange={(event) => set("slides_count", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px]" type="number" inputMode="numeric" min={0} value={draft.slides_count} onChange={(event) => set("slides_count", event.target.value)} />
               </Field>
               <Field label="Из них видео">
-                <input className="field" type="number" inputMode="numeric" min={0} value={draft.videos_count} onChange={(event) => set("videos_count", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px]" type="number" inputMode="numeric" min={0} value={draft.videos_count} onChange={(event) => set("videos_count", event.target.value)} />
               </Field>
             </div>
             <Field label="Чего не хватает">
@@ -205,7 +205,7 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
             <div className="grid gap-3 sm:grid-cols-2">
               {CAROUSEL_LINKS.map((link) => (
                 <Field key={link.key} label={link.short}>
-                  <input className="field" inputMode="url" value={draft[link.key]} onChange={(event) => set(link.key, event.target.value)} placeholder="https://" />
+                  <input className="field !text-[16px] sm:!text-[15px]" inputMode="url" value={draft[link.key]} onChange={(event) => set(link.key, event.target.value)} placeholder="https://" />
                 </Field>
               ))}
             </div>
@@ -214,30 +214,30 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
           <FormBlock title="Люди и даты">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Кто делает дизайн">
-                <input className="field" value={draft.designer} onChange={(event) => set("designer", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px]" value={draft.designer} onChange={(event) => set("designer", event.target.value)} />
               </Field>
               <Field label="Кто пишет тексты">
-                <input className="field" value={draft.copywriter} onChange={(event) => set("copywriter", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px]" value={draft.copywriter} onChange={(event) => set("copywriter", event.target.value)} />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Field label="Создана">
-                <input className="field" type="date" value={draft.created_on} onChange={(event) => set("created_on", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px] [&::-webkit-date-and-time-value]:text-left" type="date" value={draft.created_on} onChange={(event) => set("created_on", event.target.value)} />
               </Field>
               <Field label="Стала «Готово»">
-                <input className="field" type="date" value={draft.ready_at} onChange={(event) => set("ready_at", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px] [&::-webkit-date-and-time-value]:text-left" type="date" value={draft.ready_at} onChange={(event) => set("ready_at", event.target.value)} />
               </Field>
               <Field label="План публикации">
-                <input className="field" type="date" value={draft.publish_on} onChange={(event) => set("publish_on", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px] [&::-webkit-date-and-time-value]:text-left" type="date" value={draft.publish_on} onChange={(event) => set("publish_on", event.target.value)} />
               </Field>
               <Field label="Опубликована">
-                <input className="field" type="date" value={draft.published_at} onChange={(event) => set("published_at", event.target.value)} />
+                <input className="field !text-[16px] sm:!text-[15px] [&::-webkit-date-and-time-value]:text-left" type="date" value={draft.published_at} onChange={(event) => set("published_at", event.target.value)} />
               </Field>
             </div>
           </FormBlock>
 
           <FormBlock title="Заметки">
-            <textarea className="field" value={draft.notes} onChange={(event) => set("notes", event.target.value)} placeholder="Правки, идеи…" />
+            <textarea className="field !text-[16px] sm:!text-[15px]" value={draft.notes} onChange={(event) => set("notes", event.target.value)} placeholder="Правки, идеи…" />
           </FormBlock>
         </div>
       </form>
@@ -282,7 +282,7 @@ export function CarouselCreateDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Отмена
           </Button>
-          <Button type="submit" form="carousel-create" disabled={saving || !title.trim()}>
+          <Button type="submit" variant="accent" form="carousel-create" disabled={saving || !title.trim()}>
             {saving ? "Добавляю…" : "Добавить"}
           </Button>
         </>
@@ -301,14 +301,14 @@ export function CarouselCreateDialog({
       >
         <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-3">
           <Field label="Номер">
-            <input className="field" type="number" inputMode="numeric" min={1} value={number} onChange={(event) => setNumber(event.target.value)} required />
+            <input className="field !text-[16px] sm:!text-[15px]" type="number" inputMode="numeric" min={1} value={number} onChange={(event) => setNumber(event.target.value)} required />
           </Field>
           <Field label="Название">
-            <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Family Room" required autoFocus />
+            <input className="field !text-[16px] sm:!text-[15px]" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Family Room" required autoFocus />
           </Field>
         </div>
         <Field label="Статус">
-          <SelectField value={statusId} onChange={(event) => setStatusId(event.target.value)}>
+          <SelectField className="[&_select]:!text-[16px] sm:[&_select]:!text-[14px]" value={statusId} onChange={(event) => setStatusId(event.target.value)}>
             {store.statuses.map((status) => (
               <option key={status.id} value={status.id}>
                 {status.title}
@@ -346,7 +346,7 @@ export function CarouselStatusManager({
 
   const fixed = new Set<string>(Object.values(CAROUSEL_SLUG));
 
-  const colorInput = "h-11 w-11 shrink-0 cursor-pointer rounded-full border border-[var(--hair-strong)] bg-white p-1";
+  const colorInput = "h-[46px] w-[46px] shrink-0 cursor-pointer rounded-full bg-white p-1 shadow-[inset_0_0_0_1px_var(--hair)]";
 
   return (
     <Sheet open={open} onClose={() => onOpenChange(false)} size="md" title="Статусы" subtitle="Название, цвет и порядок. Изменения сразу видны на доске.">
@@ -363,10 +363,11 @@ export function CarouselStatusManager({
                 className={colorInput}
                 aria-label="Цвет"
               />
-              <input className="field min-w-0" value={draft.title} onChange={(event) => setDrafts((current) => ({ ...current, [status.id]: { ...draft, title: event.target.value } }))} />
+              <input className="field min-w-0 !text-[16px] sm:!text-[15px]" value={draft.title} onChange={(event) => setDrafts((current) => ({ ...current, [status.id]: { ...draft, title: event.target.value } }))} />
               {changed ? (
-                <Button size="sm" className="h-11" onClick={() => onSave({ id: status.id, ...draft })}>
-                  Сохранить
+                <Button size="sm" className="h-[46px] shrink-0 px-3 sm:px-3.5" onClick={() => onSave({ id: status.id, ...draft })} aria-label="Сохранить" title="Сохранить">
+                  <Check className="h-4 w-4 sm:hidden" />
+                  <span className="hidden sm:inline">Сохранить</span>
                 </Button>
               ) : null}
               <Button variant="ghost" size="icon" disabled={index === 0} onClick={() => onMove(status.id, -1)} aria-label="Выше" title="Выше">
@@ -397,8 +398,8 @@ export function CarouselStatusManager({
           }}
         >
           <input type="color" value={newColor} onChange={(event) => setNewColor(event.target.value)} className={colorInput} aria-label="Цвет" />
-          <input className="field min-w-0" value={newTitle} onChange={(event) => setNewTitle(event.target.value)} placeholder="Новый статус" />
-          <Button type="submit" className="h-11" disabled={!newTitle.trim()}>
+          <input className="field min-w-0 !text-[16px] sm:!text-[15px]" value={newTitle} onChange={(event) => setNewTitle(event.target.value)} placeholder="Новый статус" />
+          <Button type="submit" className="h-[46px]" disabled={!newTitle.trim()}>
             Добавить
           </Button>
         </form>

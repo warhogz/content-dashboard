@@ -1,12 +1,26 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { ArrowUp, BookOpen, Download, Plus, Trash2, X } from "lucide-react";
+import { ArrowUp, BookOpen, CalendarDays, Plus, Trash2, X } from "lucide-react";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
 import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
 import { PlanPrint, usePlanPrint } from "@/components/plan/plan-print";
-import { LimePill, MonthNav, PlanCover, PlanSheet, RoundButton, StatTiles, plural, useIsDesktop } from "@/components/plan/plan-ui";
+import {
+  DayLabel,
+  FrostTitle,
+  HATCH,
+  MonthNav,
+  PdfButton,
+  PlanCover,
+  PlanHero,
+  PlanSheet,
+  PlanStats,
+  WeekCard,
+  monthSummaryRu,
+  rv,
+  useIsDesktop
+} from "@/components/plan/plan-ui";
 import { usePlanEditor } from "@/components/plan/use-plan-editor";
 import { useMonthParam, useScrollToWeek, useToday } from "@/components/plan/use-plan-month";
 import { useToast } from "@/components/ui/toast";
@@ -53,17 +67,27 @@ function sameRef(a: SlotRef | null, b: SlotRef) {
   return Boolean(a && slotKey(a) === slotKey(b));
 }
 
-/* ---------- One slot: a cover, or an empty dashed box ---------- */
+/* Spring "drop" for a freshly placed cover, and a soft pulse for the selected empty slot. */
+const KEYFRAMES =
+  "@keyframes planDrop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:none}}" +
+  "@keyframes planPulse{50%{box-shadow:0 0 0 6px rgba(18,17,19,.06)}}";
+
+/* ---------- One slot: a cover with a frost title, or a hatched «свободно» box ---------- */
 
 const Slot = memo(function Slot({
   slot,
   card,
   active,
+  today,
+  compact = false,
   api
 }: {
   slot: SlotRef;
   card: PlanCard | null;
   active: boolean;
+  today: boolean;
+  /** Phone, week with nothing in it: a low box instead of a tall frame. */
+  compact?: boolean;
   api: BoardApi;
 }) {
   const [over, setOver] = useState(false);
@@ -72,7 +96,7 @@ const Slot = memo(function Slot({
   const accepts = (event: DragEvent) => event.dataTransfer.types.includes(PLAN_DND_TYPE);
 
   return (
-    <div className="group relative shrink-0">
+    <div className={cn("group/slot relative", main ? "w-full" : "w-10 shrink-0 sm:w-11")}>
       <button
         type="button"
         onClick={() => api.select(slot)}
@@ -93,40 +117,62 @@ const Slot = memo(function Slot({
           api.drop(slot, event.dataTransfer.getData(PLAN_DND_TYPE));
         }}
         aria-label={card ? `${slotName(slot)}: ${card.title}` : `${slotName(slot)}: выбрать ролик`}
+        aria-pressed={active}
         className={cn(
-          "relative block transition",
-          main ? "w-[68px] rounded-[14px] md:w-[76px] xl:w-[64px] 2xl:w-[76px]" : "w-9 rounded-[8px]",
-          active && "ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-white",
-          over && "ring-4 ring-[var(--accent-lime,#d4f25a)]"
+          "relative block w-full overflow-hidden transition-[transform,box-shadow,outline-color] duration-500 [transition-timing-function:var(--spring)] active:scale-[.96]",
+          compact && main && !card ? "h-24 sm:aspect-[4/5] sm:h-auto" : "aspect-[4/5]",
+          main ? "rounded-[20px]" : "rounded-[10px]",
+          card ? (main ? "shadow-[var(--shadow-1)] hover:-translate-y-1 hover:shadow-[var(--shadow-2)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.9),0_4px_10px_-4px_rgba(18,17,19,.3)]") : HATCH,
+          !card && "hover:border-[rgba(18,17,19,.3)] hover:bg-white/50",
+          today && main && !active && "outline outline-2 outline-offset-[3px] outline-[var(--wine-2)]",
+          active && cn("outline outline-2 outline-[var(--ink)]", main ? "outline-offset-[3px]" : "outline-offset-2"),
+          active && !card && "[animation:planPulse_1.8s_ease-in-out_infinite]",
+          over && "z-10 scale-[1.04] outline outline-[3px] outline-offset-2 outline-[var(--wine-3)] shadow-[0_24px_48px_-18px_rgba(110,38,57,.55)]"
         )}
       >
-        <PlanCover
-          card={card}
-          className={cn("w-full rounded-[inherit]", !card && "border-2 border-dashed border-[var(--hair)] bg-transparent group-hover:border-[var(--ink-faint)]")}
-        />
-        {!card ? (
-          <Plus className={cn("absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[var(--ink-faint)]", main ? "h-5 w-5" : "h-3.5 w-3.5")} />
-        ) : null}
+        {card ? (
+          <span key={card.id} className="absolute inset-0 block [animation:planDrop_.6s_var(--spring)_both]">
+            <PlanCover card={card} className="absolute inset-0 aspect-auto" imgClassName={main ? "group-hover/slot:scale-[1.06]" : undefined} />
+            {main ? <FrostTitle title={card.title} sub={card.project_name} /> : null}
+          </span>
+        ) : (
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--ink-faint)]">
+            <span
+              className={cn(
+                "grid place-items-center rounded-full transition-[transform,background,color] duration-500 [transition-timing-function:var(--spring)]",
+                main ? "h-9 w-9 bg-white/0 group-hover/slot:scale-110 group-hover/slot:bg-white group-hover/slot:text-[var(--ink)] group-hover/slot:shadow-[var(--shadow-1)]" : "h-5 w-5",
+                active && main && "wine scale-110 text-white"
+              )}
+            >
+              <Plus className={main ? "h-[18px] w-[18px]" : "h-3.5 w-3.5"} strokeWidth={main ? 1.8 : 2} />
+            </span>
+            {main ? <span className="text-[12px]">{active ? "выберите ролик" : "свободно"}</span> : null}
+          </span>
+        )}
       </button>
 
+      {/* Mouse-only shortcuts. On touch (iPhone/iPad) tapping the slot opens the picker, which has the same «Главным» / «Убрать» buttons. */}
       {card ? (
-        <div className={cn("absolute hidden flex-col gap-1 lg:group-hover:flex", main ? "right-1 top-1" : "-right-1.5 -top-1.5")}>
-          {!main ? <HoverAction label="Сделать главным" onClick={() => api.promote(slot)} icon={<ArrowUp className="h-3 w-3" />} /> : null}
-          <HoverAction label="Убрать" onClick={() => api.clear(slot)} icon={<X className="h-3 w-3" />} />
+        <div className={cn("absolute z-[2] hidden gap-1 lg:group-hover/slot:flex", main ? "right-2 top-2" : "-right-1.5 -top-1.5 flex-col")}>
+          {!main ? <HoverAction small label="Сделать главным" onClick={() => api.promote(slot)} icon={<ArrowUp className="h-3 w-3" />} /> : null}
+          <HoverAction small={!main} label="Убрать" onClick={() => api.clear(slot)} icon={<X className={main ? "h-3.5 w-3.5" : "h-3 w-3"} />} />
         </div>
       ) : null}
     </div>
   );
 });
 
-function HoverAction({ label, onClick, icon }: { label: string; onClick: () => void; icon: React.ReactNode }) {
+function HoverAction({ label, onClick, icon, small }: { label: string; onClick: () => void; icon: React.ReactNode; small?: boolean }) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
       onClick={onClick}
-      className="grid h-5 w-5 place-items-center rounded-full border border-[var(--hair)] bg-white text-[var(--ink)] hover:bg-[var(--ink)] hover:text-white"
+      className={cn(
+        "frost grid place-items-center rounded-full text-[var(--ink)] transition-[transform,background,color] duration-300 [transition-timing-function:var(--spring)] [animation:fadeUp_.25s_var(--ease)_both] hover:scale-110 hover:bg-[var(--ink)] hover:text-white",
+        small ? "h-5 w-5" : "h-7 w-7"
+      )}
     >
       {icon}
     </button>
@@ -145,8 +191,10 @@ const Day = memo(function Day({
   alt2,
   activePos,
   today,
+  compact,
   api
 }: {
+  compact: boolean;
   account: ProjectKey;
   month: string;
   week: PlannedWeek;
@@ -161,35 +209,24 @@ const Day = memo(function Day({
   const ref = (pos: SlotPos): SlotRef => ({ account, month, week, day, pos });
   const date = slotDate(ref(0));
   const iso = date ? toIsoDate(date) : "";
+  const isToday = iso === today;
 
   return (
-    <div className="flex min-w-0 gap-3 py-3 md:py-0">
-      <Slot slot={ref(0)} card={main} active={activePos === 0} api={api} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <button type="button" onClick={() => api.select(ref(0))} className="min-w-0 text-left">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold text-[var(--ink-faint)]">
-            <span className="whitespace-nowrap">
-              {DAY_RU[day].short}, {date ? shortDateRu(date) : ""}
-            </span>
-            {iso === today ? <LimePill>сегодня</LimePill> : null}
-          </div>
-          <div className={cn("mt-1 line-clamp-2 text-[14px] font-semibold leading-snug tracking-[-0.01em]", main ? "text-[var(--ink)]" : "text-[var(--ink-faint)]")}>
-            {main ? main.title : "Выбрать ролик"}
-          </div>
-        </button>
-        <div className="mt-auto flex items-end gap-2 pt-2">
-          <Slot slot={ref(1)} card={alt1} active={activePos === 1} api={api} />
-          <Slot slot={ref(2)} card={alt2} active={activePos === 2} api={api} />
-          <span className="pb-0.5 text-[11px] leading-tight text-[var(--ink-faint)] lg:hidden 2xl:inline">запасные</span>
-        </div>
+    <div className={cn("min-w-0", iso && iso < today && "opacity-70 transition-opacity hover:opacity-100")}>
+      <DayLabel short={DAY_RU[day].short} date={date ? shortDateRu(date) : ""} today={isToday} />
+      <Slot slot={ref(0)} card={main} active={activePos === 0} today={isToday} compact={compact} api={api} />
+      <div className={cn("mt-2 items-center gap-1.5 px-0.5", compact ? "hidden sm:flex" : "flex")}>
+        <Slot slot={ref(1)} card={alt1} active={activePos === 1} today={false} api={api} />
+        <Slot slot={ref(2)} card={alt2} active={activePos === 2} today={false} api={api} />
+        <span className="ml-0.5 min-w-0 truncate text-[11px] leading-tight text-[var(--ink-faint)] lg:hidden xl:inline">запасные</span>
       </div>
     </div>
   );
 });
 
-/* ---------- Week header with a two-step «Очистить» ---------- */
+/* ---------- Two-step «Очистить» for a week ---------- */
 
-function WeekHeader({ week, month, filled, isCurrent, onClear }: { week: PlannedWeek; month: string; filled: number; isCurrent: boolean; onClear: () => void }) {
+function ClearWeek({ filled, onClear }: { filled: number; onClear: () => void }) {
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!confirming) return;
@@ -197,41 +234,33 @@ function WeekHeader({ week, month, filled, isCurrent, onClear }: { week: Planned
     return () => window.clearTimeout(timer);
   }, [confirming]);
 
+  if (!filled && !confirming) return null;
+
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 sm:mb-5">
-      <h2 className="whitespace-nowrap text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">Неделя {week.replace("week_", "")}</h2>
-      <span className="whitespace-nowrap text-[13px] text-[var(--ink-faint)]">{weekRangeRu(month, week)}</span>
-      {isCurrent ? <LimePill>эта неделя</LimePill> : null}
-      <span className="ml-auto text-[15px] font-bold tabular-nums text-[var(--ink)]">
-        {filled}
-        <span className="text-[13px] font-semibold text-[var(--ink-faint)]">/4</span>
-      </span>
-      {filled || confirming ? (
-        <button
-          type="button"
-          aria-label="Очистить неделю"
-          onClick={() => {
-            if (confirming) {
-              setConfirming(false);
-              onClear();
-            } else setConfirming(true);
-          }}
-          className={cn(
-            "inline-flex h-8 items-center rounded-full px-3 text-[12px] font-semibold transition",
-            confirming ? "bg-[#b42318] text-white" : "bg-[var(--hair-soft)] text-[var(--ink-soft)] hover:text-[var(--ink)]"
-          )}
-        >
-          {confirming ? (
-            "Точно очистить?"
-          ) : (
-            <>
-              <Trash2 className="h-3.5 w-3.5 sm:hidden" />
-              <span className="hidden sm:inline">Очистить</span>
-            </>
-          )}
-        </button>
-      ) : null}
-    </div>
+    <button
+      type="button"
+      aria-label="Очистить неделю"
+      title="Очистить неделю"
+      onClick={() => {
+        if (confirming) {
+          setConfirming(false);
+          onClear();
+        } else setConfirming(true);
+      }}
+      className={cn(
+        "inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium sm:h-8 sm:min-w-0 transition-all duration-300 [transition-timing-function:var(--spring)] active:scale-95",
+        confirming ? "wine" : "bg-white/70 text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] hover:bg-white hover:text-[var(--ink)]"
+      )}
+    >
+      {confirming ? (
+        "Точно очистить?"
+      ) : (
+        <>
+          <Trash2 className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Очистить</span>
+        </>
+      )}
+    </button>
   );
 }
 
@@ -257,12 +286,18 @@ export function AdminPlan({
   const { slots } = editor;
   const cards = snapshot.cards;
   const [active, setActive] = useState<SlotRef | null>(null);
+  const [lastActive, setLastActive] = useState<SlotRef | null>(null);
   const [catalogsOpen, setCatalogsOpen] = useState(false);
 
   const weeks = visibleWeeks(slots, account, month);
   const stats = monthStats(slots, account, month);
+  const pattern = weeks.flatMap((week) => plannerDayOrder.map((day) => Boolean(slots[slotKey({ account, month, week, day, pos: 0 })])));
   const plannedIds = useMemo(() => plannedCardIds(slots, account), [slots, account]);
   const cardAt = (ref: SlotRef) => cards[slots[slotKey(ref)] || ""] || null;
+
+  useEffect(() => {
+    if (active) setLastActive(active);
+  }, [active]);
 
   // Latest values for the stable callbacks below (so memoized days do not re-render on every change).
   const live = useRef({ account, month, active, desktop, current });
@@ -326,7 +361,17 @@ export function AdminPlan({
     [editor]
   );
 
+  // «Свободно» tile: jump to the first empty day (on a phone this opens the picker for it).
+  const fillFree = useCallback(() => {
+    const ref = autoSelect();
+    if (!ref) return;
+    setActive(ref);
+    if (live.current.desktop) document.getElementById(`week-${ref.week}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [autoSelect]);
+
   const activeCard = active ? cardAt(active) : null;
+  // The phone sheet keeps its last title while it slides away.
+  const sheetRef = active ?? lastActive;
   const { ref: printRef, printing, print } = usePlanPrint(`План ${ACCOUNT_LABEL[account]} — ${monthTitleRu(month)}`);
   useScrollToWeek(current.month === month ? `week-${current.week}` : null);
 
@@ -357,56 +402,66 @@ export function AdminPlan({
 
   return (
     <>
-      <main className="page-shell no-print pb-10 pt-5 lg:pt-8">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-[var(--ink-faint)]">
-              Правка плана · {ACCOUNT_LABEL[account]}
-              <span className={cn("transition-opacity", editor.saving ? "opacity-100" : "opacity-0")}>· сохраняем…</span>
-            </div>
-            <MonthNav month={month} prev={shiftMonthKey(month, -1)} next={shiftMonthKey(month, 1)} onChange={setMonth} />
-          </div>
-          <div className="flex items-center gap-2">
+      <style>{KEYFRAMES}</style>
+      <main className="page-shell no-print pb-28 pt-6 sm:pt-10">
+        <header className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+          <PlanHero
+            today={today}
+            title={`План ${ACCOUNT_LABEL[account]}`}
+            sub={monthSummaryRu(month, stats.planned, stats.total)}
+            note={
+              <>
+                <span className="rounded-full bg-[var(--wine-soft)] px-2.5 py-0.5 text-[12px] text-[var(--wine)]">правка</span>
+                <span className={cn("text-[12px] text-[var(--ink-soft)] transition-opacity duration-300", editor.saving ? "opacity-100" : "opacity-0")}>сохраняем…</span>
+              </>
+            }
+          />
+          <div className="rv flex items-center gap-2 sm:gap-2.5" style={rv(3)}>
+            <MonthNav className="min-w-0 flex-1 sm:flex-none" month={month} prev={shiftMonthKey(month, -1)} next={shiftMonthKey(month, 1)} onChange={setMonth} />
             {month !== current.month ? (
-              <button type="button" className="chip" onClick={() => setMonth(current.month)}>
-                Сегодня
+              <button type="button" className="chip h-12 w-12 shrink-0 justify-center px-0 sm:w-auto sm:px-4" onClick={() => setMonth(current.month)} aria-label="Сегодня" title="К текущему месяцу">
+                <CalendarDays className="h-4 w-4" strokeWidth={1.7} />
+                <span className="hidden sm:inline">Сегодня</span>
               </button>
             ) : null}
-            <button type="button" className="chip" onClick={() => setCatalogsOpen(true)}>
-              <BookOpen className="h-4 w-4" />
-              Справочники
+            <button type="button" className="chip h-12 w-12 shrink-0 justify-center px-0 sm:w-auto sm:px-4" onClick={() => setCatalogsOpen(true)} aria-label="Справочники" title="Справочники">
+              <BookOpen className="h-4 w-4" strokeWidth={1.7} />
+              <span className="hidden sm:inline">Справочники</span>
             </button>
-            <RoundButton label="Скачать PDF" onClick={print} disabled={printing}>
-              <Download className="h-4 w-4" />
-            </RoundButton>
+            <span className="shrink-0 sm:ml-auto xl:ml-0">
+              <PdfButton onClick={print} busy={printing} />
+            </span>
           </div>
         </header>
 
-        <div className="mb-4 mt-5 sm:mb-6 sm:mt-6">
-          <StatTiles
-            tiles={[
-              { tone: "green", label: "Запланировано", value: stats.planned, unit: `/ ${stats.total}` },
-              { tone: "peach", label: "Запасных", value: stats.backups },
-              { tone: "rose", label: "Свободно", value: stats.empty, unit: plural(stats.empty, "день", "дня", "дней") }
-            ]}
-          />
+        <div className="mt-6 sm:mt-8">
+          <PlanStats stats={stats} pattern={pattern} onFree={fillFree} />
         </div>
 
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="mt-4 sm:mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-4 sm:space-y-5">
-            {weeks.map((week) => (
-              <section key={week} id={`week-${week}`} className="panel scroll-mt-20 p-4 sm:p-5">
-                <WeekHeader
-                  week={week}
-                  month={month}
-                  filled={weekFilledCount(slots, account, month, week)}
-                  isCurrent={current.month === month && current.week === week}
-                  onClear={() => {
-                    editor.clearWeek(account, month, week);
-                    setActive((value) => (value && value.week === week && value.month === month ? null : value));
-                  }}
-                />
-                <div className="grid divide-y divide-[var(--hair-soft)] md:grid-cols-4 md:gap-5 md:divide-y-0 lg:grid-cols-2 [&>*:first-child]:pt-0 lg:gap-y-6 xl:grid-cols-4">
+            {weeks.map((week, weekIndex) => {
+              const filled = weekFilledCount(slots, account, month, week);
+              const weekEmpty = plannerDayOrder.every((day) => !slots[slotKey({ account, month, week, day, pos: 0 })] && !slots[slotKey({ account, month, week, day, pos: 1 })] && !slots[slotKey({ account, month, week, day, pos: 2 })]);
+              return (
+                <WeekCard
+                  key={`${month}-${week}`}
+                  id={`week-${week}`}
+                  index={7 + weekIndex}
+                  title={`Неделя ${week.replace("week_", "")}`}
+                  range={weekRangeRu(month, week)}
+                  current={current.month === month && current.week === week}
+                  filled={filled}
+                  extra={
+                    <ClearWeek
+                      filled={filled}
+                      onClear={() => {
+                        editor.clearWeek(account, month, week);
+                        setActive((value) => (value && value.week === week && value.month === month ? null : value));
+                      }}
+                    />
+                  }
+                >
                   {plannerDayOrder.map((day) => {
                     const ref = (pos: SlotPos): SlotRef => ({ account, month, week, day, pos });
                     const activeHere = active && active.account === account && active.month === month && active.week === week && active.day === day;
@@ -422,22 +477,32 @@ export function AdminPlan({
                         alt2={cardAt(ref(2))}
                         activePos={activeHere ? active.pos : null}
                         today={today}
+                        compact={weekEmpty}
                         api={api}
                       />
                     );
                   })}
-                </div>
-              </section>
-            ))}
+                </WeekCard>
+              );
+            })}
           </div>
 
           <aside className="hidden lg:block">
-            <div className="panel sticky top-[92px] h-[calc(100dvh-108px)] overflow-hidden">{renderLibrary(true)}</div>
+            <div className="sticky top-[96px] h-[calc(100dvh-112px)]">
+              <div className="glass noise rv h-full overflow-hidden rounded-[32px]" style={rv(6)}>
+                {renderLibrary(true)}
+              </div>
+            </div>
           </aside>
         </div>
       </main>
 
-      <PlanSheet open={!desktop && Boolean(active)} onClose={() => setActive(null)} title={active ? slotName(active) : ""} subtitle={active ? `Неделя ${active.week.replace("week_", "")}` : null}>
+      <PlanSheet
+        open={!desktop && Boolean(active)}
+        onClose={() => setActive(null)}
+        title={sheetRef ? slotName(sheetRef) : ""}
+        subtitle={sheetRef ? `Неделя ${sheetRef.week.replace("week_", "")} · ${weekRangeRu(sheetRef.month, sheetRef.week)}` : null}
+      >
         {renderLibrary(false)}
       </PlanSheet>
 

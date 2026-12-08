@@ -17,10 +17,9 @@ import {
   type DragEndEvent,
   type DragStartEvent
 } from "@dnd-kit/core";
-import { useCarouselStore } from "@/components/carousels/carousel-context";
-import { CarouselCard, CarouselMeta, CarouselStatusSelect, DragHandle } from "@/components/carousels/carousel-card";
-import { CarouselCover, CarouselStatusBadge, FlagChip, StatusDot, attentionColor } from "@/components/carousels/carousel-parts";
-import { formatCarouselNumber } from "@/lib/carousels";
+import { useCarouselPick, useCarouselStore } from "@/components/carousels/carousel-context";
+import { CarouselCard, DragHandle } from "@/components/carousels/carousel-card";
+import { StatusDot } from "@/components/carousels/carousel-parts";
 import { CarouselRow, CarouselStatusRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -30,42 +29,55 @@ const collision: CollisionDetection = (args) => {
   return hits.length ? hits : rectIntersection(args);
 };
 
-function DraggableCard({ carousel }: { carousel: CarouselRow }) {
+function DraggableCard({ carousel, index }: { carousel: CarouselRow; index: number }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: carousel.id });
   return (
-    <div ref={setNodeRef} className={isDragging ? "opacity-30" : undefined}>
-      <CarouselCard carousel={carousel} dragHandle={<DragHandle {...attributes} {...listeners} />} />
+    <div ref={setNodeRef} className={cn("transition-opacity duration-300", isDragging && "opacity-25")}>
+      <CarouselCard carousel={carousel} index={index} dragHandle={<DragHandle {...attributes} {...listeners} />} />
     </div>
   );
 }
 
-function Column({ status, items }: { status: CarouselStatusRow; items: CarouselRow[] }) {
+function ColumnHead({ status, count }: { status: CarouselStatusRow; count: number }) {
+  return (
+    <header className="flex items-center gap-2.5 px-1.5 pt-0.5">
+      <StatusDot color={status.color} size={8} />
+      <h3 className="min-w-0 truncate text-[15px] font-medium tracking-[-0.02em]">{status.title}</h3>
+      <span className="ml-auto grid h-7 min-w-7 place-items-center rounded-full bg-white/80 px-2 text-[12px] font-medium tabular-nums shadow-[inset_0_0_0_1px_var(--hair)]">{count}</span>
+    </header>
+  );
+}
+
+function Column({ status, items, offset }: { status: CarouselStatusRow; items: CarouselRow[]; offset: number }) {
   const store = useCarouselStore();
+  const pick = useCarouselPick();
   const { setNodeRef, isOver } = useDroppable({ id: status.id, disabled: !store.editable });
 
   return (
     <section
       ref={setNodeRef}
-      className={cn("flex flex-col gap-3 rounded-[28px] border p-2.5 transition-colors duration-150", items.length ? "min-w-[248px]" : "w-[248px] shrink-0")}
+      className={cn("glass noise flex flex-col gap-3 rounded-[30px] p-2.5 transition-[box-shadow,background] duration-300", items.length ? "min-w-[250px]" : "w-[250px] shrink-0")}
       style={{
         // Columns with cards share the width and lay cards out in several rows.
         flex: items.length ? `${Math.min(items.length, 4)} 1 0` : undefined,
-        borderColor: isOver ? status.color : "transparent",
-        background: isOver ? `color-mix(in srgb, ${status.color} 8%, white)` : "rgba(16,24,40,.035)"
+        background: isOver ? `linear-gradient(180deg, color-mix(in srgb, ${status.color} 14%, rgba(255,255,255,.8)), color-mix(in srgb, ${status.color} 6%, rgba(255,255,255,.55)))` : undefined,
+        boxShadow: isOver ? `0 0 0 2px ${status.color}, 0 24px 60px -24px rgba(18,17,19,.28)` : undefined
       }}
     >
-      <header className="flex items-center gap-2 px-2 pt-1.5">
-        <StatusDot color={status.color} size={8} />
-        <h3 className="min-w-0 truncate text-[14px] font-bold text-[var(--ink)]">{status.title}</h3>
-        <span className="ml-auto flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-2 text-[12px] font-bold tabular-nums text-[var(--ink)]">{items.length}</span>
-      </header>
+      <ColumnHead status={status} count={items.length} />
 
       {items.length ? (
-        <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(208px, 1fr))" }}>
-          {items.map((carousel) => (store.editable ? <DraggableCard key={carousel.id} carousel={carousel} /> : <CarouselCard key={carousel.id} carousel={carousel} />))}
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
+          {items.map((carousel, index) =>
+            store.editable && !pick.picking ? (
+              <DraggableCard key={carousel.id} carousel={carousel} index={offset + index} />
+            ) : (
+              <CarouselCard key={carousel.id} carousel={carousel} index={offset + index} />
+            )
+          )}
         </div>
       ) : (
-        <div className="rounded-[20px] border border-dashed border-[var(--hair-strong)] px-3 py-8 text-center text-[13px] text-[var(--ink-faint)]">
+        <div className="grid place-items-center rounded-[22px] border border-dashed border-[rgba(18,17,19,.14)] bg-[repeating-linear-gradient(135deg,rgba(18,17,19,.03)_0_6px,transparent_6px_12px)] px-3 py-10 text-center text-[13px] text-[var(--ink-faint)]">
           {store.editable ? "Перетащи сюда карточку" : "Пусто"}
         </div>
       )}
@@ -79,46 +91,15 @@ function EmptyStatusDrop({ status }: { status: CarouselStatusRow }) {
   return (
     <div
       ref={setNodeRef}
-      className="inline-flex h-9 items-center gap-2 rounded-full border border-dashed px-3.5 text-[13px] font-semibold text-[var(--ink-soft)] transition-colors"
+      className={cn("inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-all duration-300 [transition-timing-function:var(--spring)]", isOver ? "scale-105 text-[var(--ink)]" : "text-[var(--ink-soft)]")}
       style={{
-        borderColor: isOver ? status.color : "var(--hair-strong)",
-        background: isOver ? `color-mix(in srgb, ${status.color} 10%, white)` : "transparent"
+        background: isOver ? `color-mix(in srgb, ${status.color} 16%, white)` : "rgba(255,255,255,.55)",
+        boxShadow: isOver ? `inset 0 0 0 1.5px ${status.color}` : "inset 0 0 0 1px rgba(18,17,19,.12)"
       }}
     >
-      <StatusDot color={status.color} />
+      <StatusDot color={status.color} size={7} />
       {status.title}
     </div>
-  );
-}
-
-// Phone layout: one list grouped by status.
-function MobileRow({ carousel }: { carousel: CarouselRow }) {
-  const store = useCarouselStore();
-  const status = store.statusById.get(carousel.status_id);
-  const attention = attentionColor(carousel.flags);
-
-  return (
-    <article
-      className="flex gap-3 rounded-[22px] bg-white p-2 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_20px_rgba(16,24,40,.05)] active:scale-[.99]"
-      style={{ outline: attention ? `2px solid ${attention}` : undefined, outlineOffset: -2, opacity: carousel.is_archived || carousel.is_hidden ? 0.6 : 1 }}
-      onClick={() => store.open(carousel)}
-    >
-      <CarouselCover src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-[76px] shrink-0 rounded-[16px]" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5 pr-1">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[19px] font-bold leading-none tracking-[-0.04em] tabular-nums text-[var(--ink)]">{formatCarouselNumber(carousel.number)}</span>
-          <span className="truncate text-[14px] font-bold text-[var(--ink)]">{carousel.title}</span>
-        </div>
-        {carousel.project ? <div className="-mt-0.5 truncate text-[12px] text-[var(--ink-soft)]">{carousel.project}</div> : null}
-        <CarouselMeta carousel={carousel} />
-        <div className="mt-auto flex flex-wrap items-center gap-1.5">
-          {store.editable ? <CarouselStatusSelect carousel={carousel} /> : <CarouselStatusBadge status={status} />}
-          {carousel.flags.map((flag) => (
-            <FlagChip key={flag} flag={flag} />
-          ))}
-        </div>
-      </div>
-    </article>
   );
 }
 
@@ -142,6 +123,18 @@ export function CarouselBoard({ carousels, statuses, desktop = true }: { carouse
   );
   const active = activeId ? carousels.find((carousel) => carousel.id === activeId) : null;
 
+  // Columns that are shown, with a running index so cards rise one after another.
+  const shown = useMemo(() => {
+    let offset = 0;
+    return grouped
+      .filter(({ items }) => items.length || grouped.every((group) => !group.items.length))
+      .map((group) => {
+        const entry = { ...group, offset };
+        offset += group.items.length;
+        return entry;
+      });
+  }, [grouped]);
+
   const onDragStart = (event: DragStartEvent) => setActiveId(String(event.active.id));
   const onDragEnd = (event: DragEndEvent) => {
     setActiveId(null);
@@ -154,10 +147,10 @@ export function CarouselBoard({ carousels, statuses, desktop = true }: { carouse
     <>
       {desktop ? (
       <div className="hidden md:block">
-        <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+        <DndContext id="carousel-board" sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
           {store.editable && grouped.some(({ items }) => !items.length) ? (
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-[13px] text-[var(--ink-faint)]">Пустые статусы — можно перетащить сюда:</span>
+              <span className="mr-1 text-[13px] text-[var(--ink-soft)]">Пустые статусы — можно перетащить сюда:</span>
               {grouped
                 .filter(({ items }) => !items.length)
                 .map(({ status }) => (
@@ -165,18 +158,16 @@ export function CarouselBoard({ carousels, statuses, desktop = true }: { carouse
                 ))}
             </div>
           ) : null}
-          <div className="-mx-6 overflow-x-auto px-6 pb-4 lg:-mx-10 lg:px-10">
-            <div className="flex items-start gap-3">
-              {grouped
-                .filter(({ items }) => items.length || grouped.every((group) => !group.items.length))
-                .map(({ status, items }) => (
-                  <Column key={status.id} status={status} items={items} />
-                ))}
+          <div className="-mx-6 overflow-x-auto px-6 pb-6 pt-1 lg:-mx-10 lg:px-10">
+            <div className="flex items-start gap-4">
+              {shown.map(({ status, items, offset }) => (
+                <Column key={status.id} status={status} items={items} offset={offset} />
+              ))}
             </div>
           </div>
           <DragOverlay dropAnimation={null}>
             {active ? (
-              <div className="w-[232px]">
+              <div className="w-[220px]">
                 <CarouselCard carousel={active} dragging />
               </div>
             ) : null}
@@ -186,18 +177,16 @@ export function CarouselBoard({ carousels, statuses, desktop = true }: { carouse
       ) : null}
 
       <div className="space-y-7 md:hidden">
-        {grouped
+        {shown
           .filter(({ items }) => items.length)
-          .map(({ status, items }) => (
-            <section key={status.id} className="space-y-2">
-              <header className="flex items-center gap-2 px-0.5 pb-0.5">
-                <StatusDot color={status.color} size={8} />
-                <h3 className="text-[15px] font-bold text-[var(--ink)]">{status.title}</h3>
-                <span className="text-[13px] font-semibold tabular-nums text-[var(--ink-faint)]">{items.length}</span>
-              </header>
-              {items.map((carousel) => (
-                <MobileRow key={carousel.id} carousel={carousel} />
-              ))}
+          .map(({ status, items, offset }) => (
+            <section key={status.id} className="space-y-3">
+              <ColumnHead status={status} count={items.length} />
+              <div className="grid grid-cols-2 gap-2.5">
+                {items.map((carousel, index) => (
+                  <CarouselCard key={carousel.id} carousel={carousel} index={offset + index} />
+                ))}
+              </div>
             </section>
           ))}
       </div>

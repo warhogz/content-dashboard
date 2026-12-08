@@ -3,16 +3,17 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Newspaper, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MediaOutletCard } from "@/components/media-outlet-card";
-import { Chip, ChipRow, EmptyNote, PageHead, SearchField, SelectField, StatTile, StatTiles } from "@/components/section-kit";
+import { AddPill, Chip, ChipRow, EmptyNote, PageHead, SearchField, SelectField, StatTile, StatTiles } from "@/components/section-kit";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { plural } from "@/lib/carousels";
-import { audienceTotals, getOfferDeadline, isOfferActive, mediaStatusColorMap } from "@/lib/media";
+import { audienceTotals, formatAudience, getOfferDeadline, isOfferActive, mediaStatusColorMap } from "@/lib/media";
 import { deleteMediaOutletAction } from "@/lib/supabase/media-actions";
 import { MediaOutletRow } from "@/lib/types";
+import { useCountUp } from "@/components/use-count-up";
 
 // The editor is only needed in edit mode, so it is loaded on demand.
 const AdminMediaEditor = dynamic(() => import("@/components/admin-media-editor").then((mod) => mod.AdminMediaEditor), { ssr: false });
@@ -66,10 +67,16 @@ function mediaStats(outlets: MediaOutletRow[]) {
   const reach = audienceTotals(outlets)[0];
   return {
     total: outlets.length,
+    reachTotal: reach?.total || 0,
     reachValue: reach?.value || "0",
     reachUnit: reach?.unit || "",
     active: outlets.filter((item) => item.offer_until && isOfferActive(item)).length
   };
+}
+
+function Reach({ total }: { total: number }) {
+  const shown = useCountUp(total, { duration: 1100 });
+  return <>{formatAudience(shown) || "0"}</>;
 }
 
 // One page for both modes: view (/press) and edit (/admin/press).
@@ -96,37 +103,36 @@ export function MediaDashboard({ outlets, editable = false }: { outlets: MediaOu
   };
 
   return (
-    <main className="page-shell pb-16">
+    <main className="page-shell pb-24">
       <PageHead
         title="Пресса"
-        actions={
-          editable ? (
-            <Button onClick={() => openEditor(null)}>
-              <Plus className="h-4 w-4" />
-              Издание
-            </Button>
-          ) : null
+        sub={
+          outlets.length
+            ? [`${stats.total} ${plural(stats.total, "издание", "издания", "изданий")}`, stats.active ? `${stats.active} ${plural(stats.active, "предложение действует", "предложения действуют", "предложений действуют")}` : null].filter(Boolean).join(" · ")
+            : "пока ни одного издания"
         }
+        eyebrow={editable ? "Реклама · правка" : "Реклама"}
+        actions={editable ? <AddPill label="Издание" onClick={() => openEditor(null)} /> : null}
       />
 
       <StatTiles>
-        <StatTile tone="green" label={plural(stats.total, "Издание", "Издания", "Изданий")} value={stats.total} />
-        <StatTile tone="peach" label="Охват" value={stats.reachValue} unit={stats.reachUnit} />
-        <StatTile tone="rose" label="Действующие предложения" value={stats.active} />
+        <StatTile index={0} tone="wine" label={plural(stats.total, "Издание", "Издания", "Изданий")} value={stats.total} />
+        <StatTile index={1} tone="peach" label="Охват" value={stats.reachTotal ? <Reach total={stats.reachTotal} /> : "0"} unit={stats.reachUnit} />
+        <StatTile
+          index={2}
+          tone="green"
+          label="Действующие предложения"
+          shortLabel="Действуют"
+          value={stats.active}
+          active={filters.sort === "deadline"}
+          onClick={stats.active ? () => filters.setSort(filters.sort === "deadline" ? "recent" : "deadline") : undefined}
+        />
       </StatTiles>
 
-      <div className="mb-6 space-y-3">
-        <div className="flex gap-2">
-          <SearchField className="min-w-0 flex-1 md:max-w-[360px] md:flex-none md:basis-[360px]" value={filters.search} onChange={filters.setSearch} placeholder="Поиск" />
-          <SelectField className="w-[164px] shrink-0 sm:w-[190px]" value={filters.sort} onChange={(event) => filters.setSort(event.target.value as MediaSort)} aria-label="Порядок">
-            <option value="recent">Сначала новые</option>
-            <option value="audience">По аудитории</option>
-            <option value="deadline">По сроку</option>
-          </SelectField>
-        </div>
+      <div className="rv mb-4 flex flex-col gap-2.5 sm:mb-6 sm:gap-3 lg:flex-row lg:items-center" style={{ "--i": 8 } as React.CSSProperties}>
         {filters.statusOptions.length ? (
-          <ChipRow>
-            <Chip active={!filters.statusFilter} onClick={() => filters.setStatusFilter("")}>
+          <ChipRow className="min-w-0 flex-1">
+            <Chip active={!filters.statusFilter} onClick={() => filters.setStatusFilter("")} count={outlets.length}>
               Все
             </Chip>
             {filters.statusOptions.map((status) => (
@@ -141,23 +147,34 @@ export function MediaDashboard({ outlets, editable = false }: { outlets: MediaOu
               </Chip>
             ))}
           </ChipRow>
-        ) : null}
+        ) : (
+          <div className="hidden flex-1 lg:block" />
+        )}
+        <div className="flex gap-2">
+          <SearchField className="min-w-0 flex-1 lg:w-[260px] lg:flex-none" value={filters.search} onChange={filters.setSearch} placeholder="Поиск" />
+          <SelectField className="w-[172px] shrink-0 sm:w-[186px]" value={filters.sort} onChange={(event) => filters.setSort(event.target.value as MediaSort)} aria-label="Порядок">
+            <option value="recent">Сначала новые</option>
+            <option value="audience">По аудитории</option>
+            <option value="deadline">По сроку</option>
+          </SelectField>
+        </div>
       </div>
 
       {filters.filtered.length ? (
-        <section className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-          {filters.filtered.map((outlet) => (
+        <section className="grid gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
+          {filters.filtered.map((outlet, index) => (
             <MediaOutletCard
               key={outlet.id}
               outlet={outlet}
+              index={index}
               footer={
                 editable ? (
                   <>
-                    <Button variant="secondary" size="sm" className="flex-1" onClick={() => openEditor(outlet)}>
+                    <Button variant="secondary" size="sm" className="h-10 flex-1" onClick={() => openEditor(outlet)}>
                       <Pencil className="h-4 w-4" />
                       Изменить
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(outlet)} aria-label="Удалить">
+                    <Button variant="ghost" size="sm" className="h-10 w-10 px-0" onClick={() => setConfirmDelete(outlet)} aria-label="Удалить">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </>
@@ -168,13 +185,30 @@ export function MediaDashboard({ outlets, editable = false }: { outlets: MediaOu
         </section>
       ) : (
         <EmptyNote
+          icon={<Newspaper className="h-6 w-6" strokeWidth={1.6} />}
           title={outlets.length ? "Ничего не нашлось" : "Пока нет изданий"}
           text={
             outlets.length
               ? "Попробуй другой статус или запрос."
               : editable
-                ? "Нажми «Издание» и просто вставь текст предложения — поля заполнятся сами."
-                : "Издания добавляются в режиме правки."
+                ? "Вставь текст предложения от издания — цена, аудитория и сроки заполнятся сами."
+                : "Здесь появятся издания для рекламы: аудитория, цена и до какого числа действует предложение."
+          }
+          action={
+            outlets.length ? (
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  filters.setSearch("");
+                  filters.setStatusFilter("");
+                }}
+              >
+                Сбросить фильтры
+              </button>
+            ) : editable ? (
+              <AddPill label="Добавить издание" onClick={() => openEditor(null)} />
+            ) : null
           }
         />
       )}

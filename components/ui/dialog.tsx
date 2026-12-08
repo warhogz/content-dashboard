@@ -25,23 +25,16 @@ export function Dialog({
   // Portal to <body>: <main> is its own stacking context (z-index: 1) and would sit under the sticky topbar.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <button aria-label="Закрыть" className="absolute inset-0" style={{ background: "var(--theme-overlay)" }} onClick={() => onOpenChange(false)} />
+      <button aria-label="Закрыть" className="absolute inset-0 bg-[rgba(18,17,19,.3)] backdrop-blur-[14px] [animation:fadeIn_.3s_ease_both]" onClick={() => onOpenChange(false)} />
       <div className={cn("relative z-10 w-full px-0 sm:max-w-4xl sm:px-4", className)}>
-        <div
-          className="overflow-hidden rounded-t-[24px] border sm:rounded-[24px]"
-          style={{
-            borderColor: "var(--theme-border)",
-            background: "var(--theme-panel-bg)",
-            boxShadow: "var(--theme-shadow)"
-          }}
-        >
-          <div className="flex items-start justify-between gap-4 border-b px-5 py-4 sm:px-6 sm:py-5" style={{ borderColor: "var(--theme-border)" }}>
+        <div className="overflow-hidden rounded-t-[32px] bg-[rgba(255,255,255,.92)] shadow-[inset_0_1px_0_#fff,0_40px_100px_-30px_rgba(18,17,19,.5)] backdrop-blur-[40px] [animation:sheetUp_.45s_var(--spring)_both] sm:rounded-[32px] sm:[animation:popIn_.45s_var(--spring)_both]">
+          <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-5">
             <div>
-              <h2 className="text-lg font-semibold" style={{ color: "var(--theme-text)" }}>
+              <h2 className="text-[20px] font-medium tracking-[-0.03em]">
                 {title}
               </h2>
               {description ? (
-                <p className="mt-1 text-sm" style={{ color: "var(--theme-text-muted)" }}>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-soft)]">
                   {description}
                 </p>
               ) : null}

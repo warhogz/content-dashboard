@@ -1,54 +1,69 @@
 "use client";
 
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, ChevronLeft, ChevronRight, ImageOff, X } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, ChevronLeft, ChevronRight, CircleDashed, FileDown, ImageOff, Layers, Plus, X } from "lucide-react";
+import { useCountUp } from "@/components/use-count-up";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import type { PlanCard } from "@/lib/plan/board";
-import { monthTitleRu } from "@/lib/plan/dates";
+import { monthNameRu, monthTitleRu } from "@/lib/plan/dates";
 import { cn } from "@/lib/utils";
 
-/* Accent and tile colours come from globals.css; the fallbacks keep the plan readable if a var is missing. */
-export const LIME = "var(--accent-lime, #d4f25a)";
-const TILES = {
-  green: "var(--tile-green, linear-gradient(135deg, #eef8d8 0%, #dcf09a 100%))",
-  peach: "var(--tile-peach, linear-gradient(135deg, #fff0e6 0%, #ffd9c2 100%))",
-  rose: "var(--tile-rose, linear-gradient(135deg, #fdeef2 0%, #f8d3de 100%))"
-};
+/** Hatched "free" box, the same as on the reels page. */
+export const HATCH =
+  "border border-dashed border-[rgba(18,17,19,.15)] bg-[repeating-linear-gradient(135deg,rgba(18,17,19,.035)_0_6px,transparent_6px_12px)]";
+
+/** Stagger index for the `.rv` rise animation. */
+export function rv(index: number) {
+  return { "--i": index } as CSSProperties;
+}
 
 export function coverUrl(card: PlanCard | null | undefined) {
   return card?.thumbnail_url ? resolveCardPreviewUrl(card.thumbnail_url, { variant: "canvas-512" }) : null;
 }
 
-/** 9:16 cover in a fixed box: the layout never jumps, a broken image turns into a quiet placeholder. */
+/** Cover in a fixed box (9:16 unless the class says otherwise): the layout never jumps, the image fades in. */
 export const PlanCover = memo(function PlanCover({
   card,
   className,
+  imgClassName,
   eager = false
 }: {
   card: PlanCard | null | undefined;
   className?: string;
+  imgClassName?: string;
   eager?: boolean;
 }) {
   const src = coverUrl(card);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const showImage = src && failedSrc !== src;
 
   return (
-    <div className={cn("relative aspect-[9/16] shrink-0 overflow-hidden bg-[var(--hair-soft)]", className)}>
+    <div className={cn("relative aspect-[9/16] shrink-0 overflow-hidden bg-[var(--paper-deep)]", className)}>
       {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
           alt=""
           loading={eager ? "eager" : "lazy"}
           decoding="async"
           draggable={false}
+          // A cached or server-rendered image can finish before hydration, so onLoad never fires: check on mount too.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth > 0 && loadedSrc !== src) setLoadedSrc(src);
+          }}
+          onLoad={() => setLoadedSrc(src)}
           onError={() => setFailedSrc(src)}
-          className="absolute inset-0 h-full w-full object-cover"
+          className={cn(
+            "absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-700 [transition-timing-function:var(--ease)]",
+            loadedSrc === src ? "opacity-100" : "opacity-0",
+            imgClassName
+          )}
         />
       ) : card ? (
         <div className="absolute inset-0 grid place-items-center text-[var(--ink-faint)]">
-          <ImageOff className="h-4 w-4" strokeWidth={1.6} />
+          <ImageOff className="h-4 w-4" strokeWidth={1.5} />
         </div>
       ) : null}
     </div>
@@ -67,7 +82,9 @@ export function useIsDesktop() {
   return desktop;
 }
 
-/** Bottom sheet on phones, floating side panel on wide screens. No blur, one light overlay. */
+const SHEET_EXIT_MS = 280;
+
+/** Glass bottom sheet on phones, floating glass side panel on wide screens. Slides in on a spring and out again. */
 export function PlanSheet({
   open,
   onClose,
@@ -83,6 +100,20 @@ export function PlanSheet({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      const frame = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+      return () => cancelAnimationFrame(frame);
+    }
+    setShown(false);
+    const timer = window.setTimeout(() => setMounted(false), SHEET_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -95,30 +126,36 @@ export function PlanSheet({
     };
   }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!mounted || typeof document === "undefined") return null;
 
   return createPortal(
     <div className="no-print fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end md:p-3">
-      <style>{"@keyframes planSideIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}"}</style>
-      <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-[rgba(17,18,20,.28)]" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Закрыть"
+        className={cn("absolute inset-0 bg-[rgba(18,17,19,.26)] backdrop-blur-[10px] transition-opacity duration-300", shown ? "opacity-100" : "opacity-0")}
+        onClick={onClose}
+      />
       <section
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative flex max-h-[88dvh] w-full animate-[sheetUp_.22s_cubic-bezier(.2,.8,.2,1)] flex-col rounded-t-[28px] bg-white shadow-[0_-10px_40px_rgba(17,18,20,.10)] md:max-h-none md:animate-[planSideIn_.18s_ease-out] md:rounded-[28px] md:shadow-[0_20px_60px_rgba(17,18,20,.14)]",
-          wide ? "md:w-[520px]" : "md:w-[440px]"
+          "relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[32px] bg-[rgba(255,255,255,.86)] shadow-[inset_0_1px_0_#fff,0_40px_100px_-30px_rgba(18,17,19,.5)] backdrop-blur-[40px] backdrop-saturate-[1.8] md:max-h-none md:rounded-[32px]",
+          "transition-[transform,opacity] duration-500 [transition-timing-function:var(--spring)]",
+          shown ? "translate-y-0 opacity-100 md:translate-x-0" : "translate-y-full md:translate-x-[calc(100%+24px)] md:translate-y-0",
+          wide ? "md:w-[540px]" : "md:w-[460px]"
         )}
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[var(--hair-strong)] md:hidden" />
+        <div className="mx-auto mt-2.5 h-[5px] w-10 shrink-0 rounded-full bg-[rgba(18,17,19,.15)] md:hidden" />
         <header className="flex items-start gap-3 px-5 pb-3 pt-3 md:px-6 md:pt-6">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-[var(--ink)]">{title}</h2>
-            {subtitle ? <div className="mt-0.5 text-[13px] text-[var(--ink-faint)]">{subtitle}</div> : null}
+            <h2 className="text-[20px] font-medium leading-tight tracking-[-0.03em] text-[var(--ink)]">{title}</h2>
+            {subtitle ? <div className="mt-0.5 text-[13px] text-[var(--ink-soft)]">{subtitle}</div> : null}
           </div>
-          <RoundButton label="Закрыть" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </RoundButton>
+          <button type="button" onClick={onClose} aria-label="Закрыть" className="icon-btn h-10 w-10 shrink-0 shadow-none" style={{ background: "rgba(18,17,19,.05)" }}>
+            <X className="h-[18px] w-[18px]" />
+          </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </section>
@@ -127,12 +164,17 @@ export function PlanSheet({
   );
 }
 
-const ROUND = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[var(--ink)] shadow-[0_1px_2px_rgba(17,18,20,.06),0_4px_14px_rgba(17,18,20,.06)] ring-1 ring-[var(--hair-soft)] transition hover:bg-[var(--ink)] hover:text-white disabled:pointer-events-none disabled:opacity-35";
-
 /** White circle icon button. */
-export function RoundButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+export function RoundButton({ label, onClick, disabled, children, className }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode; className?: string }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={ROUND}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={cn("icon-btn h-10 w-10 shrink-0 disabled:pointer-events-none disabled:opacity-30", className)}
+    >
       {children}
     </button>
   );
@@ -141,64 +183,320 @@ export function RoundButton({ label, onClick, disabled, children }: { label: str
 /** White circle with ↗ that opens a link in a new tab. */
 export function ArrowLink({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" aria-label={label} title={label} className={ROUND}>
-      <ArrowUpRight className="h-[18px] w-[18px]" />
+    <a href={href} target="_blank" rel="noreferrer" aria-label={label} title={label} className="icon-btn group h-10 w-10 shrink-0">
+      <ArrowUpRight className="arrow-turn h-[18px] w-[18px]" />
     </a>
   );
 }
 
-/** "‹  Декабрь 2026  ›" with round arrow buttons. */
+const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+/** "2026-12-07" → "Понедельник, 7 декабря" */
+export function todayLabelRu(iso: string) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, (month || 1) - 1, day || 1);
+  return `${WEEKDAYS[date.getDay()]}, ${date.getDate()} ${MONTHS_GEN[date.getMonth()]}`;
+}
+
+/** "декабрь · 12 из 16 дней" */
+export function monthSummaryRu(month: string, planned: number, total: number) {
+  return `${monthNameRu(month).toLowerCase()} · ${planned} из ${total} ${plural(total, "дня", "дней", "дней")}`;
+}
+
+/** Big two-tone page title with today's date above it. */
+export function PlanHero({ today, title, sub, note }: { today: string; title: ReactNode; sub: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="rv flex items-center gap-2.5 text-[13px] font-medium text-[rgba(18,17,19,.62)]" style={rv(1)}>
+        <span className="dot-live" />
+        <span suppressHydrationWarning>{todayLabelRu(today)}</span>
+        {note}
+      </div>
+      <h1 className="display rv mt-3 text-[40px] sm:mt-4 sm:text-[68px]" style={rv(2)}>
+        {title}
+        <span className="display-sub mt-1 text-[24px] tracking-[-0.035em] sm:text-[56px] sm:tracking-[-0.045em]">{sub}</span>
+      </h1>
+    </div>
+  );
+}
+
+/** Glass pill: ‹ Декабрь 2026 › */
 export function MonthNav({
   month,
   prev,
   next,
-  onChange
+  onChange,
+  className
 }: {
   month: string;
   prev: string | null;
   next: string | null;
   onChange: (month: string) => void;
+  className?: string;
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <h1 className="display min-w-0 whitespace-nowrap text-[28px] font-bold leading-none tracking-[-0.04em] text-[var(--ink)] sm:text-[48px]">{monthTitleRu(month)}</h1>
-      <div className="flex shrink-0 gap-1.5">
-        <RoundButton label="Предыдущий месяц" disabled={!prev} onClick={() => prev && onChange(prev)}>
-          <ChevronLeft className="h-4 w-4" />
-        </RoundButton>
-        <RoundButton label="Следующий месяц" disabled={!next} onClick={() => next && onChange(next)}>
-          <ChevronRight className="h-4 w-4" />
-        </RoundButton>
+    <div className={cn("glass noise inline-flex h-12 shrink-0 items-center gap-1 rounded-full p-1", className)}>
+      <RoundButton label="Предыдущий месяц" disabled={!prev} onClick={() => prev && onChange(prev)}>
+        <ChevronLeft className="h-4 w-4" />
+      </RoundButton>
+      <div className="min-w-[120px] flex-1 overflow-hidden text-center sm:min-w-[150px]">
+        <span key={month} className="inline-block whitespace-nowrap text-[15px] font-medium tracking-[-0.02em] [animation:fadeUp_.45s_var(--ease)_both]">
+          {monthTitleRu(month)}
+        </span>
       </div>
+      <RoundButton label="Следующий месяц" disabled={!next} onClick={() => next && onChange(next)}>
+        <ChevronRight className="h-4 w-4" />
+      </RoundButton>
     </div>
   );
 }
 
-export type StatTile = { tone: keyof typeof TILES; label: string; value: number; unit?: string };
-
-/** Soft gradient tiles with one big number each. */
-export function StatTiles({ tiles }: { tiles: StatTile[] }) {
+/** Burgundy «Скачать PDF» pill. */
+export function PdfButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
   return (
-    <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-      {tiles.map((tile) => (
-        <div key={tile.label} className="rounded-[22px] px-3.5 py-3 sm:rounded-[28px] sm:px-6 sm:py-5" style={{ background: TILES[tile.tone] }}>
-          <div className="text-[12px] font-semibold text-[var(--ink-soft)] sm:text-[13px]">{tile.label}</div>
-          <div className="mt-1 flex items-baseline gap-1 sm:mt-3">
-            <span className="text-[28px] font-bold leading-none tracking-[-0.04em] text-[var(--ink)] tabular-nums sm:text-[44px]">{tile.value}</span>
-            {tile.unit ? <span className="text-[13px] font-semibold text-[var(--ink-faint)] sm:text-[15px]">{tile.unit}</span> : null}
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      aria-label="Скачать PDF"
+      className="wine group inline-flex h-12 shrink-0 items-center gap-2 rounded-full pl-2 pr-2 text-[14px] font-medium transition active:scale-95 disabled:opacity-60 sm:pl-5"
+    >
+      <span className="hidden sm:inline">{busy ? "Готовим…" : "Скачать PDF"}</span>
+      <span className="grid h-8 w-8 place-items-center rounded-full bg-white/[.18]">
+        <FileDown className={cn("h-4 w-4 transition-transform duration-300 [transition-timing-function:var(--spring)] group-hover:translate-y-0.5", busy && "animate-pulse")} />
+      </span>
+    </button>
+  );
+}
+
+/* ---------- Stat tiles ---------- */
+
+function Big({ value, unit, dark }: { value: number; unit: ReactNode; dark?: boolean }) {
+  const shown = useCountUp(value);
+  return (
+    <div className="flex items-end gap-2.5">
+      <span className="num text-[52px] sm:text-[76px]">{shown}</span>
+      <span className={cn("mb-1 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
+    </div>
+  );
+}
+
+function TileHead({ icon, title, sub, dark, corner }: { icon: ReactNode; title: string; sub: string; dark?: boolean; corner?: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5 sm:items-center">
+      <span className={cn("hidden h-9 w-9 shrink-0 place-items-center rounded-full backdrop-blur sm:grid", dark ? "bg-white/[.12]" : "bg-white/45")}>{icon}</span>
+      <div className="min-w-0 leading-tight">
+        <div className="text-[14px] font-medium leading-[1.15] sm:truncate sm:text-[15px] sm:leading-tight">{title}</div>
+        <div className={cn("mt-0.5 line-clamp-2 text-[11.5px] leading-snug sm:mt-0 sm:truncate sm:text-[12px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{sub}</div>
+      </div>
+      {corner ? <span className="ml-auto shrink-0">{corner}</span> : null}
+    </div>
+  );
+}
+
+const TILE = "tile rv flex min-h-[150px] flex-col justify-between gap-4 rounded-[24px] p-3.5 text-left sm:min-h-[200px] sm:rounded-[28px] sm:p-5";
+
+export type PlanStatsValue = { planned: number; total: number; backups: number; empty: number };
+
+/**
+ * Three mesh tiles: planned (with a dot per day, lit when the day has a reel), backups, free days.
+ * `pattern` is one boolean per day in week order; `onFree` makes the free tile a button.
+ */
+export function PlanStats({ stats, pattern, onFree }: { stats: PlanStatsValue; pattern: boolean[]; onFree?: () => void }) {
+  const weeks: boolean[][] = [];
+  for (let index = 0; index < pattern.length; index += 4) weeks.push(pattern.slice(index, index + 4));
+  const share = stats.total ? stats.planned / stats.total : 0;
+  const backupShare = stats.total ? Math.min(1, stats.backups / (stats.total * 2)) : 0;
+
+  const freeBody = (
+    <>
+      <span className="sheen" />
+      <TileHead
+        icon={<CircleDashed className="h-[17px] w-[17px]" strokeWidth={1.6} />}
+        title="Свободно"
+        sub={onFree ? "нажми — выберем первый" : "дней без ролика"}
+        corner={
+          onFree && stats.empty ? (
+            <span className="hidden h-9 w-9 place-items-center rounded-full bg-white/60 sm:grid">
+              <ArrowUpRight className="arrow-turn h-4 w-4" />
+            </span>
+          ) : null
+        }
+      />
+      <div>
+        <Big value={stats.empty} unit={stats.empty ? <>{plural(stats.empty, "день", "дня", "дней")}<br />пусто</> : <>всё<br />заполнено</>} />
+        <div className="mt-2.5 flex h-2 gap-1 sm:mt-3.5">
+          {Array.from({ length: Math.min(stats.total, 20) }, (_, index) => (
+            <i
+              key={index}
+              className={cn("flex-1 rounded-full", index < stats.empty ? "bg-[repeating-linear-gradient(135deg,rgba(18,17,19,.28)_0_2px,transparent_2px_4px)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.12)]" : "bg-white/55")}
+            />
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
+      <div className={cn(TILE, "t-wine col-span-2 sm:col-span-1")} style={rv(4)}>
+        <TileHead dark icon={<CalendarCheck className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Запланировано" sub="главных роликов" corner={<span className="text-[12px] text-white/65">{Math.round(share * 100)}%</span>} />
+        <div>
+          <Big dark value={stats.planned} unit={<>из {stats.total}<br />{plural(stats.total, "дня", "дней", "дней")}</>} />
+          <div className="mt-2.5 flex gap-2 sm:mt-3.5 sm:gap-2.5">
+            {weeks.map((days, week) => (
+              <div key={week} className="flex flex-1 gap-1">
+                {days.map((on, day) => (
+                  <i
+                    key={day}
+                    className={cn("h-2 flex-1 rounded-full", on ? "bg-white shadow-[0_0_10px_rgba(255,210,220,.85)] [animation:twinkle_2.8s_ease-in-out_infinite]" : "bg-white/[.16]")}
+                    style={on ? { animationDelay: `${((week * 4 + day) % 5) * 0.45}s` } : undefined}
+                  />
+                ))}
+              </div>
+            ))}
           </div>
         </div>
-      ))}
+      </div>
+
+      <div className={cn(TILE, "t-peach")} style={rv(5)}>
+        <TileHead icon={<Layers className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Запасные" sub="если главный не подойдёт" />
+        <div>
+          <Big value={stats.backups} unit={<>{plural(stats.backups, "ролик", "ролика", "роликов")}<br />в запасе</>} />
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/55 sm:mt-3.5">
+            <i className="block h-full origin-left rounded-full bg-[var(--ink)] [animation:growX_1.1s_var(--spring)_.4s_both]" style={{ width: `${Math.max(backupShare * 100, stats.backups ? 6 : 0)}%` }} />
+          </div>
+        </div>
+      </div>
+
+      {onFree ? (
+        <button type="button" onClick={onFree} disabled={!stats.empty} className={cn(TILE, "t-green tile-hover group disabled:cursor-default")} style={rv(6)}>
+          {freeBody}
+        </button>
+      ) : (
+        <div className={cn(TILE, "t-green")} style={rv(6)}>
+          {freeBody}
+        </div>
+      )}
+      <style>{"@keyframes growX{from{transform:scaleX(0)}}"}</style>
     </div>
   );
 }
 
-/** Lime pill for "сегодня" / "эта неделя". */
-export function LimePill({ children }: { children: ReactNode }) {
+/* ---------- Week card ---------- */
+
+/** Burgundy pill for "сегодня" / "эта неделя". */
+export function WinePill({ children }: { children: ReactNode }) {
+  return <span className="wine inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium">{children}</span>;
+}
+
+/** Four little bars: how many of the week's days have a main reel. */
+export function WeekMeter({ filled }: { filled: number }) {
   return (
-    <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold text-[var(--ink)]" style={{ background: LIME }}>
-      {children}
+    <span className="flex items-center gap-2" title={`${filled} из 4 дней`}>
+      <span className="flex gap-[3px]">
+        {[0, 1, 2, 3].map((index) => (
+          <i
+            key={index}
+            className={cn("h-3.5 w-[5px] rounded-full transition-colors duration-500", index < filled ? "bg-[var(--wine-2)]" : "bg-[rgba(18,17,19,.1)]")}
+          />
+        ))}
+      </span>
+      <span className="text-[14px] font-medium tabular-nums text-[var(--ink)]">
+        {filled}
+        <span className="text-[var(--ink-faint)]">/4</span>
+      </span>
     </span>
+  );
+}
+
+/** Glass card for one week: title row (with an optional extra control) and the day columns. */
+export function WeekCard({
+  id,
+  index,
+  title,
+  range,
+  current,
+  filled,
+  extra,
+  empty,
+  children
+}: {
+  id: string;
+  index: number;
+  title: string;
+  range: string;
+  current: boolean;
+  filled: number;
+  extra?: ReactNode;
+  /** Shown instead of the day columns (a slim "пока пусто" row for a week with nothing in it). */
+  empty?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <section id={id} className="glass noise rv scroll-mt-24 rounded-[28px] p-3.5 sm:rounded-[36px] sm:p-[22px]" style={rv(index)}>
+      {/* Phone: title + pill on one line, dates under them, meter on the right. Computer: one line. */}
+      <div className={cn("flex items-center gap-3 px-0.5", empty ? "" : "mb-3.5 sm:mb-[18px]")}>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-x-2.5">
+            <h2 className="whitespace-nowrap text-[19px] font-medium tracking-[-0.03em] text-[var(--ink)] sm:text-[21px]">{title}</h2>
+            <span className="hidden whitespace-nowrap text-[13px] text-[var(--ink-soft)] sm:inline">{range}</span>
+            {current ? <WinePill>эта неделя</WinePill> : null}
+          </div>
+          <div className="mt-0.5 whitespace-nowrap text-[12px] text-[var(--ink-soft)] sm:hidden">{range}</div>
+        </div>
+        <span className="flex shrink-0 items-center gap-2">
+          <WeekMeter filled={filled} />
+          {extra}
+        </span>
+      </div>
+      {empty ?? <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:gap-x-3.5 md:grid-cols-4">{children}</div>}
+    </section>
+  );
+}
+
+/** Slim hatched strip for a week with nothing planned: one row instead of four empty frames. */
+export function EmptyWeekStrip({ days, onClick }: { days: number; onClick?: () => void }) {
+  const body = (
+    <>
+      <span>Пока пусто · {days} {plural(days, "свободный день", "свободных дня", "свободных дней")}</span>
+      {onClick ? (
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-white/80 text-[var(--ink)] shadow-[var(--shadow-1)] transition-transform duration-300 [transition-timing-function:var(--spring)] group-hover:scale-110">
+          <Plus className="h-4 w-4" />
+        </span>
+      ) : null}
+    </>
+  );
+  const cls = cn("mt-3 flex h-14 w-full items-center justify-between gap-3 rounded-[18px] px-4 text-left text-[13px] text-[var(--ink-soft)] sm:mt-4 sm:h-16 sm:px-5", HATCH);
+  return onClick ? (
+    <button type="button" onClick={onClick} className={cn(cls, "group transition-colors hover:border-[rgba(18,17,19,.3)] hover:bg-white/50")}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** "Пн 8 дек" + "сегодня" above a day column. */
+export function DayLabel({ short, date, today }: { short: string; date: string; today: boolean }) {
+  return (
+    <div className="mb-2 flex h-[22px] items-center justify-between gap-1 whitespace-nowrap px-0.5 text-[12px] text-[var(--ink-soft)]">
+      <span>
+        <b className={cn("font-medium text-[var(--ink)]", today && "text-[var(--wine)]")}>{short}</b> {date}
+      </span>
+      {today ? <WinePill>сегодня</WinePill> : null}
+    </div>
+  );
+}
+
+/** Thin glass plate with the title at the bottom of a cover. */
+export function FrostTitle({ title, sub }: { title: string; sub?: string | null }) {
+  return (
+    <div className="frost absolute inset-x-1.5 bottom-1.5 rounded-[14px] px-2.5 py-2 text-left">
+      <div className="line-clamp-2 text-[12px] font-medium leading-[1.2] tracking-[-0.01em] text-[var(--ink)] sm:text-[13px]">{title}</div>
+      {sub ? <div className="mt-0.5 truncate text-[11px] text-[rgba(18,17,19,.6)]">{sub}</div> : null}
+    </div>
   );
 }
 

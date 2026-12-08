@@ -1,9 +1,11 @@
 "use client";
 
-import { memo, useState, type ReactNode } from "react";
-import { AlertCircle, CalendarClock, Globe, Instagram, Link2, Users } from "lucide-react";
-import { LinkButton, RoundArrow, Sheet, Tag, Thumb } from "@/components/section-kit";
-import { audienceUnit, deadlineToneColor, formatAudience, formatAudienceWithUnit, getOfferDeadline, hostLabel, mediaStatusColorMap, splitLines } from "@/lib/media";
+import { memo, useState, type CSSProperties, type ReactNode } from "react";
+import { AlertCircle, CalendarClock, Globe, Instagram, Link2 } from "lucide-react";
+import { CoverMesh } from "@/components/blogger-card";
+import { Dot, LinkButton, RoundArrow, Sheet, Tag, Thumb } from "@/components/section-kit";
+import { useCountUp } from "@/components/use-count-up";
+import { audienceUnit, deadlineToneColor, formatAudience, getOfferDeadline, hostLabel, mediaStatusColorMap, splitLines } from "@/lib/media";
 import { MediaOutletRow } from "@/lib/types";
 
 type LinkAction = { key: string; href: string; label: string; icon: typeof Instagram };
@@ -22,7 +24,7 @@ function OutletLogo({ outlet, className }: { outlet: MediaOutletRow; className: 
       src={outlet.logo_url}
       alt={outlet.name}
       className={`shrink-0 ${className}`}
-      fallback={<span className="text-[20px] font-semibold text-[var(--ink-soft)]">{outlet.name.slice(0, 1).toUpperCase()}</span>}
+      fallback={<span className="display grid h-full w-full place-items-center bg-[linear-gradient(135deg,#f4dfe4,#f8ebe1)] text-[28px] text-[var(--wine)]">{outlet.name.slice(0, 1).toUpperCase()}</span>}
     />
   );
 }
@@ -36,7 +38,7 @@ function Deadline({ outlet }: { outlet: MediaOutletRow }) {
   const deadline = getOfferDeadline(outlet.offer_until);
   if (!deadline) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: deadlineToneColor[deadline.tone] }}>
+    <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/70 px-2.5 text-[12px] font-medium shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)]" style={{ color: deadlineToneColor[deadline.tone] }}>
       <CalendarClock className="h-3.5 w-3.5 shrink-0" />
       {deadline.label}
     </span>
@@ -47,98 +49,129 @@ function metaLine(outlet: MediaOutletRow) {
   return [outlet.region, outlet.founded_year ? `с ${outlet.founded_year}` : null, outlet.languages].filter(Boolean).join(" · ");
 }
 
-export const MediaOutletCard = memo(function MediaOutletCard({ outlet, interactive = true, footer }: { outlet: MediaOutletRow; interactive?: boolean; footer?: ReactNode }) {
+function AudienceNumber({ value }: { value: number }) {
+  const shown = useCountUp(value, { duration: 1100 });
+  return <>{formatAudience(shown) || "0"}</>;
+}
+
+export const MediaOutletCard = memo(function MediaOutletCard({
+  outlet,
+  interactive = true,
+  footer,
+  index = 0
+}: {
+  outlet: MediaOutletRow;
+  interactive?: boolean;
+  footer?: ReactNode;
+  index?: number;
+}) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const audience = formatAudienceWithUnit(outlet);
   const formats = splitLines(outlet.formats);
   const links = outletLinks(outlet);
   const meta = metaLine(outlet);
+  const statusColor = mediaStatusColorMap[outlet.status_color] || mediaStatusColorMap.gray;
 
   return (
     <>
-      <article className="panel flex h-full flex-col rounded-[28px] p-4 sm:p-5">
-        <div className="flex items-start gap-3.5">
-          <OutletLogo outlet={outlet} className="h-12 w-12 rounded-[14px]" />
-          <div className="min-w-0 flex-1">
-            <div className="line-clamp-2 text-[16px] font-bold leading-snug text-[var(--ink)]">{outlet.name}</div>
-            {meta ? <div className="mt-0.5 truncate text-[13px] text-[var(--ink-soft)]">{meta}</div> : null}
+      <article
+        className={`rv panel group flex h-full flex-col overflow-hidden rounded-[28px] p-1.5 ${interactive ? "panel-hover" : ""}`}
+        style={{ "--i": Math.min(index, 12) + 8 } as CSSProperties}
+      >
+        <CoverMesh color={statusColor} image={outlet.logo_url} className="h-[104px] rounded-[23px] sm:h-[116px]">
+          <div className="absolute inset-x-2.5 top-2.5 flex items-start gap-2">
+            {outlet.status ? (
+              <span className="frost inline-flex h-7 min-w-0 max-w-[calc(100%-52px)] items-center gap-2 rounded-full px-3 text-[12px] font-medium text-[var(--ink)]">
+                <Dot color={statusColor} size={6} />
+                <span className="truncate">{outlet.status}</span>
+              </span>
+            ) : null}
+            <RoundArrow label="Подробнее" onClick={() => interactive && setDetailsOpen(true)} className={`ml-auto h-10 w-10 bg-white/80 ${interactive ? "" : "pointer-events-none opacity-60"}`} />
           </div>
-          <RoundArrow label="Подробнее" onClick={() => interactive && setDetailsOpen(true)} className={interactive ? "" : "pointer-events-none opacity-50"} />
-        </div>
+        </CoverMesh>
 
-        {outlet.status || outlet.offer_until ? (
-          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <StatusTag outlet={outlet} />
-            <Deadline outlet={outlet} />
+        <div className="relative flex flex-1 flex-col px-2.5 pb-2.5 sm:px-3.5 sm:pb-3.5">
+          <OutletLogo outlet={outlet} className="-mt-9 h-[72px] w-[72px] rounded-[22px] bg-white shadow-[0_0_0_4px_#fff,0_10px_24px_-10px_rgba(18,17,19,.45)]" />
+
+          <div className="mt-3 min-w-0">
+            <div className="line-clamp-2 text-[18px] font-medium leading-[1.2] tracking-[-0.02em] text-[var(--ink)]">{outlet.name}</div>
+            {meta ? <div className="mt-1 line-clamp-1 text-[13px] text-[var(--ink-soft)]">{meta}</div> : null}
           </div>
-        ) : null}
 
-        <div className="mt-4">
-          <div className="display text-[30px] font-semibold leading-none tracking-[-0.04em] text-[var(--ink)]">{outlet.price || "По запросу"}</div>
-          {outlet.price_note ? <div className="mt-1.5 text-[13px] text-[var(--ink-soft)]">{outlet.price_note}</div> : null}
-          {outlet.price_alt ? (
-            <div className="mt-2 text-[13px] text-[var(--ink-soft)]">
-              При условиях: <span className="font-bold text-[var(--ink)]">{outlet.price_alt}</span>
-              {outlet.price_alt_note ? <span className="line-clamp-1 text-[var(--ink-faint)]">{outlet.price_alt_note}</span> : null}
+          {outlet.offer_until ? (
+            <div className="mt-3">
+              <Deadline outlet={outlet} />
             </div>
           ) : null}
-        </div>
 
-        <div className="mt-3 flex items-center gap-1.5 text-[13px] text-[var(--ink-soft)]">
-          <Users className="h-3.5 w-3.5 shrink-0" />
-          {audience || "Аудитория не указана"}
-        </div>
-
-        {formats.length ? (
-          <ul className="mt-3 space-y-1 text-[13px] leading-5 text-[var(--ink-soft)]">
-            {formats.slice(0, 2).map((line) => (
-              <li key={line} className="flex gap-2">
-                <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--ink-faint)]" />
-                <span className="line-clamp-1">{line}</span>
-              </li>
-            ))}
-            {formats.length > 2 ? <li className="pl-3 text-[12px] text-[var(--ink-faint)]">и ещё {formats.length - 2}</li> : null}
-          </ul>
-        ) : null}
-
-        {outlet.open_questions ? (
-          <div className="mt-3 flex gap-2 rounded-[14px] bg-[rgba(229,72,77,.07)] px-3 py-2 text-[13px] leading-5 text-[#c2363b]">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="line-clamp-2">{outlet.open_questions}</span>
+          <div className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-4">
+            <div>
+              <div className="num whitespace-nowrap text-[48px] text-[var(--ink)] sm:text-[52px]">{outlet.audience ? <AudienceNumber value={outlet.audience} /> : "—"}</div>
+              <div className="mt-2 whitespace-nowrap text-[12px] text-[var(--ink-soft)]">{outlet.audience ? audienceUnit(outlet.audience_type) : "аудитория не указана"}</div>
+            </div>
+            <div className="min-w-0 text-right">
+              <div className="text-[19px] font-medium leading-tight tracking-[-0.03em] text-[var(--ink)] [overflow-wrap:anywhere] sm:text-[20px]">{outlet.price || "По запросу"}</div>
+              <div className="mt-1 line-clamp-2 text-[12px] leading-4 text-[var(--ink-soft)]">{outlet.price_note || "цена"}</div>
+            </div>
           </div>
-        ) : null}
 
-        <div className="min-h-5 flex-1" />
+          {outlet.price_alt ? (
+            <div className="mt-3 rounded-[14px] bg-[linear-gradient(135deg,rgba(110,38,57,.06),rgba(196,107,127,.1))] px-3.5 py-2.5 text-[13px] leading-5 text-[var(--ink-soft)]">
+              При условиях: <span className="font-medium text-[var(--wine)]">{outlet.price_alt}</span>
+              {outlet.price_alt_note ? <span className="text-[var(--ink-faint)]"> · {outlet.price_alt_note}</span> : null}
+            </div>
+          ) : null}
 
-        {links.length ? (
-          <div className="flex gap-2">
-            {links.slice(0, 2).map((action) => (
-              <LinkButton key={action.key} href={action.href} className="flex-1">
-                <action.icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{action.label}</span>
-              </LinkButton>
-            ))}
-          </div>
-        ) : null}
+          {formats.length ? (
+            <ul className="mt-4 space-y-1.5 text-[13px] leading-5 text-[var(--ink-soft)]">
+              {formats.slice(0, 2).map((line) => (
+                <li key={line} className="flex gap-2.5">
+                  <span className="mt-[7px] h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--wine-3,#c46b7f)]" />
+                  <span className="line-clamp-2">{line}</span>
+                </li>
+              ))}
+              {formats.length > 2 ? <li className="pl-[15px] text-[12px] text-[var(--ink-faint)]">и ещё {formats.length - 2}</li> : null}
+            </ul>
+          ) : null}
 
-        {footer ? <div className="mt-3 flex gap-2 border-t border-[var(--hair)] pt-3">{footer}</div> : null}
+          {outlet.open_questions ? (
+            <div className="mt-3 flex gap-2 rounded-[14px] bg-[rgba(168,58,58,.07)] px-3 py-2 text-[13px] leading-5 text-[#a83a3a]">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span className="line-clamp-2">{outlet.open_questions}</span>
+            </div>
+          ) : null}
+
+          <div className="min-h-4 flex-1" />
+
+          {links.length ? (
+            <div className="mt-4 flex gap-2">
+              {links.slice(0, 2).map((action) => (
+                <LinkButton key={action.key} href={action.href} className="h-11 flex-1">
+                  <action.icon className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+                  <span className="truncate">{action.label}</span>
+                </LinkButton>
+              ))}
+            </div>
+          ) : null}
+
+          {footer ? <div className="mt-3 flex gap-2 border-t border-[var(--hair)] pt-3">{footer}</div> : null}
+        </div>
       </article>
 
-      {interactive && detailsOpen ? <MediaOutletDetails outlet={outlet} onClose={() => setDetailsOpen(false)} /> : null}
+      {interactive ? <MediaOutletDetails open={detailsOpen} outlet={outlet} onClose={() => setDetailsOpen(false)} /> : null}
     </>
   );
 });
 
-function DetailBlock({ title, children }: { title: string; children: ReactNode }) {
+function DetailBlock({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <section className="border-t border-[var(--hair)] pt-4">
-      <div className="eyebrow mb-2">{title}</div>
+    <section className={`rounded-[22px] bg-white/75 px-4 py-4 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] sm:px-5 ${className || ""}`}>
+      <div className="mb-2 text-[12px] text-[var(--ink-soft)]">{title}</div>
       <div className="text-[14px] leading-6 text-[var(--ink)]">{children}</div>
     </section>
   );
 }
 
-export function MediaOutletDetails({ outlet, onClose }: { outlet: MediaOutletRow; onClose: () => void }) {
+export function MediaOutletDetails({ outlet, onClose, open = true }: { outlet: MediaOutletRow; onClose: () => void; open?: boolean }) {
   const audience = formatAudience(outlet.audience);
   const deadline = getOfferDeadline(outlet.offer_until);
   const formats = splitLines(outlet.formats);
@@ -146,19 +179,19 @@ export function MediaOutletDetails({ outlet, onClose }: { outlet: MediaOutletRow
   const meta = metaLine(outlet);
 
   return (
-    <Sheet open onClose={onClose} size="md" title={outlet.name} subtitle={meta || undefined}>
-      <div className="space-y-5">
+    <Sheet open={open} onClose={onClose} size="md" title={outlet.name} subtitle={meta || undefined}>
+      <div className="space-y-3">
         <div className="flex items-center gap-4">
-          <OutletLogo outlet={outlet} className="h-16 w-16 rounded-[18px]" />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <OutletLogo outlet={outlet} className="h-16 w-16 rounded-[20px] bg-white shadow-[var(--shadow-1)]" />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <StatusTag outlet={outlet} />
             <Deadline outlet={outlet} />
           </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <DetailBlock title="Стоимость">
-            <div className="display text-[30px] font-semibold leading-none tracking-[-0.04em]">{outlet.price || "По запросу"}</div>
+            <div className="display text-[30px] [overflow-wrap:anywhere] sm:text-[32px]">{outlet.price || "По запросу"}</div>
             {outlet.price_note ? <div className="mt-1.5 text-[var(--ink-soft)]">{outlet.price_note}</div> : null}
             {outlet.price_alt ? (
               <div className="mt-3">
@@ -171,7 +204,7 @@ export function MediaOutletDetails({ outlet, onClose }: { outlet: MediaOutletRow
 
           <DetailBlock title="Аудитория">
             <div className="flex items-baseline gap-2">
-              <span className="display text-[30px] font-semibold leading-none tracking-[-0.04em]">{audience || "—"}</span>
+              <span className="num text-[48px] sm:text-[52px]">{audience || "—"}</span>
               {audience ? <span className="text-[var(--ink-soft)]">{audienceUnit(outlet.audience_type)}</span> : null}
             </div>
             {outlet.audience_note ? <div className="mt-1.5 text-[var(--ink-soft)]">{outlet.audience_note}</div> : null}
@@ -183,7 +216,7 @@ export function MediaOutletDetails({ outlet, onClose }: { outlet: MediaOutletRow
             <ul className="space-y-1.5">
               {formats.map((line) => (
                 <li key={line} className="flex gap-2.5">
-                  <span className="mt-[10px] h-1 w-1 shrink-0 rounded-full bg-[var(--ink-soft)]" />
+                  <span className="mt-[9px] h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--wine-3,#c46b7f)]" />
                   <span>{line}</span>
                 </li>
               ))}
@@ -205,7 +238,7 @@ export function MediaOutletDetails({ outlet, onClose }: { outlet: MediaOutletRow
 
         {outlet.open_questions ? (
           <DetailBlock title="Нужно уточнить">
-            <p className="text-[#c2363b]">{outlet.open_questions}</p>
+            <p className="text-[#a83a3a]">{outlet.open_questions}</p>
           </DetailBlock>
         ) : null}
 
@@ -216,9 +249,9 @@ export function MediaOutletDetails({ outlet, onClose }: { outlet: MediaOutletRow
         ) : null}
 
         {links.length ? (
-          <div className="grid gap-2 border-t border-[var(--hair)] pt-4 sm:grid-cols-3">
+          <div className="grid gap-2 pt-1 sm:grid-cols-3">
             {links.map((action) => (
-              <LinkButton key={action.key} href={action.href} className="h-11">
+              <LinkButton key={action.key} href={action.href} className="h-12">
                 <action.icon className="h-4 w-4 shrink-0" />
                 <span className="truncate">{action.label}</span>
               </LinkButton>

@@ -1,3 +1,4 @@
+import { calendarDay } from "@/lib/time";
 import { CarouselFlag, CarouselRow, CarouselStatusRow, CarouselsData } from "@/lib/types";
 
 /* ---------- Statuses ---------- */
@@ -57,10 +58,11 @@ function parseDay(value: string) {
 
 export function formatShortDate(value: string | null | undefined) {
   if (!value) return "";
-  const date = value.length > 10 ? new Date(value) : parseDay(value);
-  if (!date || Number.isNaN(date.getTime())) return "";
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}${sameYear ? "" : ` ${date.getFullYear()}`}`;
+  const parsed = value.length > 10 ? calendarDay(value) : parseDay(value);
+  if (!parsed || (parsed instanceof Date && Number.isNaN(parsed.getTime()))) return "";
+  const day = parsed instanceof Date ? { year: parsed.getFullYear(), month: parsed.getMonth(), day: parsed.getDate() } : parsed;
+  const sameYear = day.year === calendarDay()?.year;
+  return `${day.day} ${MONTHS_SHORT[day.month]}${sameYear ? "" : ` ${day.year}`}`;
 }
 
 export function slidesLabel(carousel: Pick<CarouselRow, "slides_count" | "videos_count">) {
@@ -81,7 +83,8 @@ export function plural(value: number, one: string, few: string, many: string) {
 /* ---------- Time ---------- */
 
 function startOfDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = calendarDay(date);
+  return day ? new Date(day.year, day.month, day.day) : new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
 export function daysInStatus(carousel: Pick<CarouselRow, "status_changed_at">, now = new Date()) {

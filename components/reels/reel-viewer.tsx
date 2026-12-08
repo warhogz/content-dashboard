@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, ArrowDownToLine, Copy, CopyPlus, Eye, EyeOff, FolderOpen, Link2, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Copy, Send, CopyPlus, Eye, EyeOff, FolderOpen, Link2, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { PublishButton, ReelCover, StateDot } from "@/components/reels/reel-card";
+import { PublishSwitch, ReelCover, StateDot } from "@/components/reels/reel-card";
 import { ACCOUNT_LABEL } from "@/components/account-context";
 import { cleanRefUrl, downloadUrl, REEL_STATES, reelStateMeta, refNeedsCleaning, shortDate, stateDate, type ReelState } from "@/lib/reels";
 import { cn } from "@/lib/utils";
@@ -23,8 +23,13 @@ export type ReelActions = {
 };
 
 export function StateSwitch({ value, onChange }: { value: ReelState; onChange: (state: ReelState) => void }) {
+  const index = Math.max(0, REEL_STATES.findIndex((state) => state.value === value));
   return (
-    <div className="grid grid-cols-3 gap-1 rounded-full bg-[#f1f2f3] p-1" role="radiogroup" aria-label="Статус">
+    <div className="relative grid grid-cols-3 rounded-full bg-[rgba(18,17,19,.05)] p-1" role="radiogroup" aria-label="Статус">
+      <span
+        className="absolute bottom-1 top-1 rounded-full bg-white shadow-[0_1px_2px_rgba(18,17,19,.08),0_4px_12px_-4px_rgba(18,17,19,.15)] transition-[left] duration-500 [transition-timing-function:var(--spring)]"
+        style={{ left: `calc(4px + ${index} * (100% - 8px) / 3)`, width: "calc((100% - 8px) / 3)" }}
+      />
       {REEL_STATES.map((state) => {
         const active = state.value === value;
         return (
@@ -34,9 +39,9 @@ export function StateSwitch({ value, onChange }: { value: ReelState; onChange: (
             role="radio"
             aria-checked={active}
             onClick={() => onChange(state.value)}
-            className={cn("flex h-10 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium transition", active ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)]")}
+            className={cn("relative flex h-10 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium transition-colors", active ? "text-[var(--ink)]" : "text-[var(--ink-soft)]")}
           >
-            <span className="h-2 w-2 rounded-full" style={{ background: state.color }} />
+            <span className="h-[7px] w-[7px] rounded-full" style={{ background: state.color }} />
             <span className="truncate">{state.value === "ready" ? "Готов" : state.short}</span>
           </button>
         );
@@ -45,16 +50,37 @@ export function StateSwitch({ value, onChange }: { value: ReelState; onChange: (
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2.5 text-[14px]">
-      <span className="text-[var(--ink-faint)]">{label}</span>
-      <span className="min-w-0 text-right font-semibold">{children}</span>
+    <div className="min-w-0 rounded-[18px] bg-[rgba(18,17,19,.035)] px-3.5 py-3">
+      <div className="text-[12px] text-[var(--ink-soft)]">{label}</div>
+      <div className="mt-0.5 truncate text-[14px] font-medium">{value}</div>
+    </div>
+  );
+}
+
+function LinkRow({ href, icon, label, action, onAction, download }: { href: string; icon: React.ReactNode; label: string; action: React.ReactNode; onAction?: () => void; download?: boolean }) {
+  return (
+    <div className="flex h-12 min-w-0 items-center gap-2.5 rounded-full bg-white pl-4 pr-1.5 shadow-[inset_0_0_0_1px_var(--hair)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--hair-strong)]">
+      <span className="shrink-0 text-[var(--ink-soft)]">{icon}</span>
+      <a href={href} target={download ? undefined : "_blank"} rel="noreferrer" className="min-w-0 flex-1 truncate text-[14px] font-[450]">
+        {label}
+      </a>
+      {onAction ? (
+        <button type="button" onClick={onAction} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[rgba(18,17,19,.05)] transition hover:bg-[rgba(18,17,19,.09)] active:scale-90" aria-label="Скопировать">
+          {action}
+        </button>
+      ) : (
+        <a href={href} target={download ? undefined : "_blank"} rel="noreferrer" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[rgba(18,17,19,.05)] transition hover:bg-[rgba(18,17,19,.09)]" aria-hidden tabIndex={-1}>
+          {action}
+        </a>
+      )}
     </div>
   );
 }
 
 export function ReelViewer({
+  open = true,
   card,
   state,
   type,
@@ -62,6 +88,7 @@ export function ReelViewer({
   onClose,
   actions
 }: {
+  open?: boolean;
   card: ContentCard | null;
   state: ReelState;
   type?: CardTypeRow;
@@ -77,75 +104,106 @@ export function ReelViewer({
   const ref = card.ref_url || "";
   const refDirty = refNeedsCleaning(ref);
   const meta = reelStateMeta(state);
+  const since = shortDate(stateDate(card));
+  const trial = state === "trial";
+  const tone = trial
+    ? "bg-[linear-gradient(135deg,rgba(222,138,69,.08),rgba(241,174,116,.16))] shadow-[inset_0_0_0_1px_rgba(201,105,42,.22)]"
+    : "bg-[linear-gradient(135deg,rgba(110,38,57,.07),rgba(196,107,127,.12))] shadow-[inset_0_0_0_1px_rgba(110,38,57,.18)]";
 
   return (
-    <Sheet open onClose={onClose} title={card.title} className="sm:max-w-3xl">
-      <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:gap-7">
-        <ReelCover src={card.thumbnail_url} alt={card.title} size="full" className="mx-auto aspect-[4/5] w-[70%] rounded-[22px] sm:w-full" />
+    <Sheet open={open} onClose={onClose} bare className="sm:max-w-[960px]">
+      <div className="grid gap-0 p-2 sm:grid-cols-[minmax(0,400px)_minmax(0,1fr)] sm:gap-7 sm:p-3.5">
+        <ReelCover src={card.thumbnail_url} alt={card.title} size="full" className="aspect-[5/4] w-full rounded-[24px] sm:aspect-[4/5] sm:rounded-[26px]" />
 
-        <div className="min-w-0 space-y-5">
-          <div className="space-y-2">
-            {download ? (
-              <a href={download} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--lime)] text-[15px] font-medium text-[var(--ink)] active:scale-[0.99]">
-                <ArrowDownToLine className="h-5 w-5" /> Скачать видео
-              </a>
-            ) : null}
-            {state !== "trash" ? (
-              <div className="flex">
-                <PublishButton size="lg" published={published} publishedAt={card.published_at} onToggle={() => actions.togglePublished(card)} />
-              </div>
-            ) : null}
+        <div className="flex min-w-0 flex-col px-2 pb-3 pt-4 sm:px-0 sm:pb-1.5 sm:pr-2.5 sm:pt-3">
+          <div className="flex items-center gap-2 text-[13px] text-[var(--ink-soft)]">
+            <StateDot state={state} />
+            {meta.label}
+            {since ? ` · с ${since}` : ""}
           </div>
+          <h2 className="display mt-3 pr-12 text-[30px] sm:text-[40px]">
+            {card.title}
+            {card.project_name ? <span className="display-sub">{card.project_name}</span> : null}
+          </h2>
 
-          {editable ? <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} /> : null}
-
-          <div className="divide-y divide-[var(--hair)] border-y border-[var(--hair)]">
-            <Row label="Статус">
-              <span className="inline-flex items-center gap-1.5">
-                <StateDot state={state} />
-                {meta.label}
-                {stateDate(card) ? <span className="font-normal text-[var(--ink-faint)]">с {shortDate(stateDate(card))}</span> : null}
+          {state !== "trash" ? (
+            <div
+              role="presentation"
+              onClick={() => actions.togglePublished(card)}
+              className={cn(
+                "mt-5 flex h-[68px] cursor-pointer select-none w-full items-center gap-3 rounded-[24px] pl-5 pr-3.5 text-left transition-all duration-300 sm:mt-7 sm:h-[72px]",
+                published ? tone : "bg-white shadow-[inset_0_0_0_1px_var(--hair)]"
+              )}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-medium">
+                  {trial ? (published ? "Выложен пробно" : "Ещё не выложен пробно") : published ? "Опубликован" : "Не опубликован"}
+                </span>
+                <span className={cn("mt-0.5 block truncate text-[12px]", published ? (trial ? "text-[#b8632a]" : "text-[var(--wine)]") : "text-[var(--ink-soft)]")}>
+                  {published
+                    ? `отмечено ${shortDate(card.published_at)} · нажми, чтобы снять`
+                    : trial
+                      ? "нажми, когда выложишь как пробный ролик"
+                      : "нажми, когда выложишь в Instagram"}
+                </span>
               </span>
-            </Row>
-            {published ? <Row label="Опубликован">{shortDate(card.published_at)}</Row> : null}
-            {card.created_at ? <Row label="Добавлен">{shortDate(card.created_at)}</Row> : null}
-            <Row label="Аккаунт">{ACCOUNT_LABEL[card.project_key || "main"]}</Row>
-            {type ? <Row label="Формат">{type.title}</Row> : null}
-            {card.project_name ? <Row label="Проект">{card.project_name}</Row> : null}
-            {card.room_zone ? <Row label="Зона">{card.room_zone}</Row> : null}
+              <PublishSwitch published={published} trial={trial} onToggle={() => actions.togglePublished(card)} size="lg" />
+            </div>
+          ) : null}
+
+          {trial && published && editable ? (
+            <button
+              type="button"
+              onClick={() => actions.setState(card, "ready")}
+              className="mt-2 flex h-12 w-full items-center gap-2.5 rounded-[18px] bg-white px-4 text-left text-[13px] shadow-[inset_0_0_0_1px_var(--hair)] transition hover:shadow-[inset_0_0_0_1px_var(--hair-strong)] active:scale-[.99]"
+            >
+              <Send className="h-4 w-4 shrink-0 text-[var(--wine)]" />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">Показали всем подписчикам</span>
+                <span className="text-[var(--ink-soft)]"> · станет «Опубликован»</span>
+              </span>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-soft)]" />
+            </button>
+          ) : null}
+
+          {editable ? (
+            <div className="mt-3">
+              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} />
+            </div>
+          ) : null}
+
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <Info label="Аккаунт" value={ACCOUNT_LABEL[card.project_key || "main"]} />
+            <Info label="Добавлен" value={card.created_at ? shortDate(card.created_at) : "—"} />
+            <Info label={card.room_zone ? "Зона" : "Формат"} value={card.room_zone || type?.title || "—"} />
           </div>
 
-          <div className="grid gap-2">
-            {card.link ? (
-              <a href={card.link} target="_blank" rel="noreferrer" className="flex h-11 items-center gap-2.5 rounded-full border border-[var(--hair)] bg-white px-4 text-[14px] font-medium hover:border-[var(--hair-strong)]">
-                <FolderOpen className="h-[18px] w-[18px] text-[var(--ink-soft)]" /> Открыть в Dropbox
-              </a>
-            ) : null}
+          {card.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{card.notes}</p> : null}
+
+          <div className="mt-4 grid gap-2 pt-1 sm:mt-auto sm:grid-cols-2 sm:pt-5">
+            {download ? <LinkRow href={download} download icon={<ArrowDownToLine className="h-[17px] w-[17px]" />} label="Скачать видео" action={<ArrowDownToLine className="h-4 w-4" />} /> : null}
+            {card.link ? <LinkRow href={card.link} icon={<FolderOpen className="h-[17px] w-[17px]" />} label="Папка в Dropbox" action={<ArrowUpRight className="h-4 w-4" />} /> : null}
             {ref ? (
-              <div className={cn("rounded-xl border bg-white", refDirty ? "border-[#d9a441]" : "border-[var(--hair)]")}>
-                <div className="flex items-center gap-2 px-3.5 py-2.5">
-                  <Link2 className="h-[18px] w-[18px] shrink-0 text-[var(--ink-soft)]" />
-                  <a href={ref} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[14px] font-semibold">
-                    REF · {ref.replace(/^https?:\/\/(www\.)?/, "")}
-                  </a>
-                  <button type="button" onClick={() => actions.copy(cleanRefUrl(ref), "Ссылка на REF скопирована")} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-[rgba(29,30,32,.06)]" aria-label="Скопировать">
-                    <Copy className="h-4 w-4" />
-                  </button>
-                </div>
+              <div className="sm:col-span-2">
+                <LinkRow
+                  href={cleanRefUrl(ref)}
+                  icon={<Link2 className="h-[17px] w-[17px]" />}
+                  label={`REF · ${cleanRefUrl(ref).replace(/^https?:\/\/(www\.)?/, "")}`}
+                  action={<Copy className="h-4 w-4" />}
+                  onAction={() => actions.copy(cleanRefUrl(ref), "Ссылка на REF скопирована")}
+                />
                 {refDirty ? (
-                  <div className="flex items-start gap-2 border-t border-[#f0dfb8] bg-[#fdf7ea] px-3.5 py-2 text-[12px] text-[#7a5a14]">
+                  <div className="mt-1.5 flex items-start gap-2 px-3 text-[12px] text-[#8a5a14]">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    В ссылке остался хвост «?…» из Instagram. Кнопка копирования отдаёт уже чистую ссылку{editable ? ", а при сохранении карточки он уберётся сам" : ""}.
+                    В сохранённой ссылке был хвост «?…» из Instagram. Здесь и при копировании он уже убран{editable ? ", а при сохранении карточки уберётся навсегда" : ""}.
                   </div>
                 ) : null}
               </div>
             ) : null}
           </div>
 
-          {card.notes ? <p className="whitespace-pre-wrap rounded-xl bg-[rgba(29,30,32,.04)] px-3.5 py-3 text-[14px] leading-relaxed">{card.notes}</p> : null}
-
           {editable ? (
-            <div className="flex flex-wrap gap-2 border-t border-[var(--hair)] pt-4">
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--hair)] pt-4">
               <Button size="sm" onClick={() => actions.edit(card)}>
                 <Pencil className="h-4 w-4" /> Редактировать
               </Button>
@@ -161,7 +219,7 @@ export function ReelViewer({
                 <CopyPlus className="h-4 w-4" /> Копия
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
-                <Trash2 className="h-4 w-4" /> Удалить навсегда
+                <Trash2 className="h-4 w-4" /> Удалить
               </Button>
             </div>
           ) : null}

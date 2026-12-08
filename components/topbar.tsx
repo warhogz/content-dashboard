@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, Check, Clapperboard, GalleryHorizontalEnd, Megaphone, Newspaper, PenLine, Users } from "lucide-react";
 import { AccountSwitch } from "@/components/account-context";
 import { cn } from "@/lib/utils";
@@ -39,21 +40,28 @@ function adminPath(section: string) {
   return section === "/" ? "/admin" : `/admin${section}`;
 }
 
-function Logo() {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--ink)] text-[13px] font-bold text-[var(--lime)]">N</span>
-      <span className="text-[16px] font-semibold tracking-[-0.02em]">Nobél</span>
-    </span>
-  );
-}
-
 export function Topbar() {
   const pathname = usePathname() || "/";
-  if (pathname.startsWith("/login") || pathname.startsWith("/auth")) return null;
+  const navRef = useRef<HTMLElement>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
 
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   const section = publicPath(pathname);
+
+  // Black pill that slides to the active section.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const active = navRef.current?.querySelector<HTMLElement>("[data-active='true']");
+      setIndicator(active ? { left: active.offsetLeft, width: active.offsetWidth } : null);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    document.fonts?.ready.then(measure).catch(() => undefined);
+    return () => window.removeEventListener("resize", measure);
+  }, [section]);
+
+  if (pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname.startsWith("/print")) return null;
+
   const isContent = CONTENT.some((item) => item.href === section);
   const isAds = ADS.some((item) => item.href === section);
   const canEdit = EDITABLE.includes(section);
@@ -63,30 +71,38 @@ export function Topbar() {
     <Link
       href={isAdmin ? section : adminPath(section)}
       className={cn(
-        "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition",
-        isAdmin ? "bg-[var(--lime)] text-[var(--ink)]" : "bg-white/80 text-[var(--ink)] hover:bg-white"
+        "inline-flex h-11 items-center gap-2 rounded-full text-[14px] font-medium transition-all duration-300",
+        isAdmin ? "wine px-4" : "w-11 justify-center bg-white shadow-[0_1px_2px_rgba(18,17,19,.06)] hover:scale-105"
       )}
       title={isAdmin ? "Выйти из режима правки" : "Режим правки (нужен вход)"}
+      aria-label={isAdmin ? "Готово" : "Править"}
     >
-      {isAdmin ? <Check className="h-4 w-4" strokeWidth={2.4} /> : <PenLine className="h-4 w-4" />}
-      <span className={isAdmin ? "" : "hidden sm:inline"}>{isAdmin ? "Готово" : "Править"}</span>
+      {isAdmin ? <Check className="h-4 w-4" strokeWidth={2.4} /> : <PenLine className="h-[18px] w-[18px]" strokeWidth={1.7} />}
+      {isAdmin ? <span>Готово</span> : null}
     </Link>
   ) : null;
 
   return (
     <>
-      <header className="no-print relative z-40 pt-3 md:sticky md:top-0 md:pt-4">
+      <header className="no-print relative z-40 pt-[max(12px,env(safe-area-inset-top))] md:sticky md:top-0 md:pt-4">
         <div className="page-shell">
-          <div className="flex h-14 items-center gap-3 md:glass md:h-[60px] md:rounded-full md:pl-3 md:pr-2">
-            <Link href={isAdmin ? "/admin" : "/"} className="shrink-0">
-              <Logo />
+          <div className="rv flex h-14 items-center gap-3 rounded-full pl-4 pr-1.5 glass glass-clear noise md:h-16 md:pl-5 md:pr-2">
+            <Link href={isAdmin ? "/admin" : "/"} className="flex shrink-0 items-baseline gap-2.5">
+              <span className="text-[15px] font-semibold tracking-[.22em]">NOBÉL</span>
+              <span className="hidden text-[12px] font-[450] text-[var(--ink-soft)] sm:inline">{isAdmin ? "Правка" : "Content"}</span>
             </Link>
 
-            <nav className="mx-auto hidden items-center gap-1 md:flex" aria-label="Разделы">
+            <nav ref={navRef} className="relative mx-auto hidden items-center gap-0.5 rounded-full bg-[rgba(18,17,19,.04)] p-1 md:flex" aria-label="Разделы">
+              {indicator ? (
+                <span
+                  className="absolute bottom-1 top-1 rounded-full bg-[var(--ink)] shadow-[0_6px_16px_-6px_rgba(18,17,19,.6)] transition-[left,width] duration-500 [transition-timing-function:var(--spring)]"
+                  style={{ left: indicator.left, width: indicator.width }}
+                />
+              ) : null}
               {CONTENT.map((item) => (
                 <NavPill key={item.href} item={item} active={item.href === section} href={href(item.href)} />
               ))}
-              <span className="mx-2 h-6 w-px bg-[var(--hair-strong)]" />
+              <span className="mx-1.5 h-5 w-px bg-[var(--hair-strong)]" />
               {ADS.map((item) => (
                 <NavPill key={item.href} item={item} active={item.href === section} href={href(item.href)} />
               ))}
@@ -99,7 +115,7 @@ export function Topbar() {
           </div>
 
           {isAds ? (
-            <div className="mt-2 flex gap-2 md:hidden">
+            <div className="mt-3 flex gap-2 md:hidden">
               {ADS.map((item) => (
                 <Link key={item.href} href={href(item.href)} className="chip" data-active={item.href === section}>
                   {item.label}
@@ -110,8 +126,12 @@ export function Topbar() {
         </div>
       </header>
 
-      <nav className="no-print fixed inset-x-3 z-40 md:hidden" style={{ bottom: "max(12px, env(safe-area-inset-bottom))" }} aria-label="Разделы">
-        <div className="glass mx-auto flex h-[64px] max-w-md items-center justify-between rounded-full p-1.5">
+      <nav
+        className="tabbar no-print fixed inset-x-3 z-40 transition-transform duration-500 [transition-timing-function:var(--spring)] md:hidden"
+        style={{ bottom: "max(12px, env(safe-area-inset-bottom))" }}
+        aria-label="Разделы"
+      >
+        <div className="glass noise mx-auto flex h-16 max-w-md items-center justify-between gap-1 rounded-full p-1.5">
           {TABS.map((tab) => {
             const active = tab.match.includes(section);
             const Icon = tab.icon;
@@ -120,11 +140,11 @@ export function Topbar() {
                 key={tab.href}
                 href={href(tab.href)}
                 className={cn(
-                  "flex h-full items-center justify-center gap-1.5 rounded-full text-[13px] font-medium transition-all",
-                  active ? "flex-[1.6] bg-[var(--ink)] text-white" : "flex-1 text-[var(--ink-soft)]"
+                  "flex h-full items-center justify-center gap-2 rounded-full text-[13px] font-medium transition-all duration-500 [transition-timing-function:var(--spring)]",
+                  active ? "flex-[1.7] bg-[var(--ink)] text-white shadow-[0_6px_16px_-6px_rgba(18,17,19,.6)]" : "flex-1 text-[var(--ink-soft)]"
                 )}
               >
-                <Icon className="h-[20px] w-[20px] shrink-0" strokeWidth={1.8} />
+                <Icon className="h-[21px] w-[21px] shrink-0" strokeWidth={1.6} />
                 {active ? <span className="truncate">{tab.label}</span> : <span className="sr-only">{tab.label}</span>}
               </Link>
             );
@@ -140,12 +160,13 @@ function NavPill({ item, active, href }: { item: NavItem; active: boolean; href:
   return (
     <Link
       href={href}
+      data-active={active}
       className={cn(
-        "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition",
-        active ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)] hover:bg-white/70 hover:text-[var(--ink)]"
+        "relative z-[1] inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-[450] transition-colors duration-300",
+        active ? "text-white" : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
       )}
     >
-      <Icon className="h-4 w-4" strokeWidth={1.8} />
+      <Icon className="h-[17px] w-[17px]" strokeWidth={1.6} />
       {item.label}
     </Link>
   );

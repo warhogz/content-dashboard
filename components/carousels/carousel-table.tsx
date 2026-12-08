@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ExternalLink } from "lucide-react";
-import { useCarouselStore } from "@/components/carousels/carousel-context";
+import { ArrowDown, ArrowUp, ArrowUpRight, Check } from "lucide-react";
+import { useCarouselPick, useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselStatusSelect } from "@/components/carousels/carousel-card";
 import { ATTENTION_COLOR, CarouselCover, CarouselStatusBadge, FlagChip, attentionColor } from "@/components/carousels/carousel-parts";
-import { CAROUSEL_LINKS, daysInStatus, formatCarouselNumber, formatShortDate } from "@/lib/carousels";
+import { CAROUSEL_LINKS, STUCK_AFTER_DAYS, daysInStatus, formatCarouselNumber, formatShortDate } from "@/lib/carousels";
+import { cn } from "@/lib/utils";
 import { CarouselRow } from "@/lib/types";
 
 type SortKey = "number" | "status" | "days" | "publish_on" | "created_on";
@@ -24,6 +25,7 @@ const COLUMNS: Array<{ key: SortKey | null; label: string; className?: string }>
 
 export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
   const store = useCarouselStore();
+  const pick = useCarouselPick();
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "number", dir: 1 });
 
   const rows = useMemo(() => {
@@ -53,14 +55,15 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
   const toggleSort = (key: SortKey) => setSort((current) => (current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
 
   const cell = "border-b border-[var(--hair-soft)] px-3 py-2.5 align-middle";
+  const columns = pick.picking ? [{ key: null, label: "" }, ...COLUMNS] : COLUMNS;
 
   return (
-    <div className="overflow-x-auto rounded-[28px] bg-white shadow-[0_1px_2px_rgba(16,24,40,.04),0_8px_24px_rgba(16,24,40,.05)]">
+    <div className="glass noise rv overflow-x-auto rounded-[30px] p-2" style={{ "--i": 4 } as React.CSSProperties}>
       <table className="w-full min-w-[980px] border-collapse text-[14px]">
         <thead>
           <tr>
-            {COLUMNS.map((column, index) => (
-              <th key={index} className={`eyebrow border-b border-[var(--hair)] px-3 py-3 text-left font-semibold ${column.className || ""}`}>
+            {columns.map((column, index) => (
+              <th key={index} className={cn("border-b border-[var(--hair)] px-3 pb-3 pt-2.5 text-left text-[12px] font-medium text-[var(--ink-soft)]", column.className)}>
                 {column.key ? (
                   <button type="button" className="inline-flex items-center gap-1 transition hover:text-[var(--ink)]" onClick={() => toggleSort(column.key as SortKey)}>
                     {column.label}
@@ -77,19 +80,27 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
           {rows.map((carousel) => {
             const days = daysInStatus(carousel, store.now);
             const attention = attentionColor(carousel.flags);
+            const picked = pick.picked.has(carousel.id);
             return (
               <tr
                 key={carousel.id}
-                className="cursor-pointer transition-colors hover:bg-[rgba(16,24,40,.025)]"
+                className={cn("group cursor-pointer transition-colors [&>td:first-child]:rounded-l-[16px] [&>td:last-child]:rounded-r-[16px]", picked ? "bg-[rgba(143,58,80,.07)]" : "hover:bg-white/70")}
                 style={{ boxShadow: attention ? `inset 3px 0 0 ${attention}` : undefined, opacity: carousel.is_archived || carousel.is_hidden ? 0.6 : 1 }}
-                onClick={() => store.open(carousel)}
+                onClick={() => (pick.picking ? pick.toggle(carousel.id) : store.open(carousel))}
               >
+                {pick.picking ? (
+                  <td className={cn(cell, "w-10")}>
+                    <span className={cn("grid h-6 w-6 place-items-center rounded-full transition-all duration-300 [transition-timing-function:var(--spring)]", picked ? "wine" : "shadow-[inset_0_0_0_1.5px_var(--hair-strong)]")}>
+                      <Check className={cn("h-3.5 w-3.5 transition-transform duration-300", picked ? "scale-100" : "scale-0")} strokeWidth={3} />
+                    </span>
+                  </td>
+                ) : null}
                 <td className={cell}>
-                  <CarouselCover src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-10 rounded-[10px]" />
+                  <CarouselCover small src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-10 rounded-[10px]" imgClassName="transition-transform duration-500 group-hover:scale-110" />
                 </td>
-                <td className={`${cell} text-[16px] font-bold tracking-[-0.03em] tabular-nums text-[var(--ink)]`}>{formatCarouselNumber(carousel.number)}</td>
+                <td className={`${cell} num text-[20px] tracking-[-0.04em] tabular-nums`}>{formatCarouselNumber(carousel.number)}</td>
                 <td className={cell}>
-                  <div className="font-bold text-[var(--ink)]">{carousel.title}</div>
+                  <div className="font-medium text-[var(--ink)]">{carousel.title}</div>
                   {carousel.project ? <div className="text-[12px] text-[var(--ink-soft)]">{carousel.project}</div> : null}
                 </td>
                 <td className={cell}>{store.editable ? <CarouselStatusSelect carousel={carousel} /> : <CarouselStatusBadge status={store.statusById.get(carousel.status_id)} />}</td>
@@ -100,7 +111,7 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
                     ))}
                   </div>
                 </td>
-                <td className={`${cell} text-right tabular-nums`} style={{ color: days > 7 ? ATTENTION_COLOR : "var(--ink-faint)" }}>
+                <td className={`${cell} text-right tabular-nums`} style={{ color: days > STUCK_AFTER_DAYS ? ATTENTION_COLOR : "var(--ink-faint)", fontWeight: days > STUCK_AFTER_DAYS ? 500 : undefined }}>
                   {days}
                 </td>
                 <td className={`${cell} whitespace-nowrap text-[var(--ink-soft)]`}>{formatShortDate(carousel.created_on)}</td>
@@ -116,10 +127,10 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
                         target="_blank"
                         rel="noreferrer"
                         title={link.label}
-                        className="inline-flex h-7 items-center gap-1 rounded-full bg-[rgba(16,24,40,.05)] px-2.5 text-[12px] font-semibold text-[var(--ink)] transition hover:border-[var(--hair-strong)]"
+                        className="inline-flex h-7 items-center gap-1 rounded-full bg-white/80 px-2.5 text-[12px] font-medium text-[var(--ink)] shadow-[inset_0_0_0_1px_var(--hair)] transition hover:bg-white"
                       >
                         {link.short}
-                        <ExternalLink className="h-3 w-3 opacity-50" />
+                        <ArrowUpRight className="h-3 w-3 opacity-50" />
                       </a>
                     ))}
                   </div>
