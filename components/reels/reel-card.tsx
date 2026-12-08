@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Check, Download, EyeOff, ImageOff, Pin } from "lucide-react";
+import { ArrowDownToLine, Check, EyeOff, ImageOff, Pin } from "lucide-react";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { downloadUrl, reelStateMeta, shortDate, stateDate, type ReelState } from "@/lib/reels";
 import { cn } from "@/lib/utils";
@@ -49,12 +49,14 @@ export function StateDot({ state }: { state: ReelState }) {
 
 export function PublishButton({
   published,
+  publishedAt,
   onToggle,
-  compact
+  size = "md"
 }: {
   published: boolean;
+  publishedAt?: string | null;
   onToggle: () => void;
-  compact?: boolean;
+  size?: "md" | "lg";
 }) {
   return (
     <button
@@ -62,14 +64,17 @@ export function PublishButton({
       onClick={onToggle}
       aria-pressed={published}
       className={cn(
-        "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-[13px] font-bold transition active:scale-[0.97]",
-        published ? "bg-[var(--state-published)] text-white" : "border border-[var(--hair-strong)] bg-white text-[var(--ink)] hover:border-[var(--ink)]"
+        "inline-flex w-full min-w-0 items-center justify-center gap-2 rounded-full px-3 font-medium transition active:scale-[0.98]",
+        size === "lg" ? "h-12 text-[15px]" : "h-10 text-[13px]",
+        published ? "bg-[var(--ink)] text-white" : "bg-[#f1f2f3] text-[var(--ink)] hover:bg-[#e8eaec]"
       )}
     >
-      <span className={cn("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full", published ? "bg-white/25" : "border-[1.5px] border-[var(--ink-faint)]")}>
+      <span className={cn("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full", published ? "bg-[var(--lime)] text-[var(--ink)]" : "border-[1.5px] border-[var(--ink-faint)]")}>
         {published ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
       </span>
-      <span className="truncate">{published ? "Опубликован" : compact ? "Опубликовать" : "Отметить опубликованным"}</span>
+      <span className="truncate">
+        {published ? (size === "lg" && publishedAt ? `Опубликован ${shortDate(publishedAt)}` : "Опубликован") : "Опубликовать"}
+      </span>
     </button>
   );
 }
@@ -95,52 +100,46 @@ function ReelCardBase({
   const since = shortDate(stateDate(card));
 
   return (
-    <article className="group relative flex min-w-0 flex-col">
-      <button type="button" onClick={() => onOpen(card)} className="relative block w-full overflow-hidden rounded-2xl text-left">
-        <ReelCover src={card.thumbnail_url} alt={card.title} className="aspect-[3/4] w-full transition duration-300 group-hover:scale-[1.015]" />
-        <div className="pointer-events-none absolute left-2 right-12 top-2 flex items-start gap-2">
-          <div className="flex flex-wrap gap-1">
-            {isNew ? <span className="rounded-full bg-[var(--burgundy)] px-2 py-0.5 text-[11px] font-bold text-white">Новый</span> : null}
-            {editable && card.is_pinned ? (
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-white/90 text-[var(--ink)]">
-                <Pin className="h-3.5 w-3.5" />
-              </span>
-            ) : null}
-            {editable && card.is_hidden ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-[var(--ink-soft)]">
-                <EyeOff className="h-3 w-3" /> скрыт
-              </span>
-            ) : null}
-          </div>
+    <article className="panel group relative flex min-w-0 flex-col p-2 transition-shadow hover:shadow-[var(--theme-shadow-hover)]">
+      <button type="button" onClick={() => onOpen(card)} className="relative block w-full overflow-hidden rounded-[20px] text-left">
+        <ReelCover src={card.thumbnail_url} alt={card.title} className="aspect-[4/5] w-full transition duration-500 group-hover:scale-[1.02]" />
+        <div className="pointer-events-none absolute left-2 right-12 top-2 flex flex-wrap items-start gap-1.5">
+          {isNew ? <span className="rounded-full bg-[var(--lime)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">Новый</span> : null}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-medium text-[var(--ink)]">
+            <StateDot state={state} />
+            {meta.short}
+          </span>
+          {editable && card.is_pinned ? (
+            <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-white/85">
+              <Pin className="h-3 w-3" />
+            </span>
+          ) : null}
+          {editable && card.is_hidden ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-1 text-[11px] font-medium text-[var(--ink-soft)]">
+              <EyeOff className="h-3 w-3" /> скрыт
+            </span>
+          ) : null}
         </div>
       </button>
       {download ? (
-        <a
-          href={download}
-          className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-white/95 text-[var(--ink)] shadow-sm transition hover:bg-white active:scale-95"
-          title="Скачать видео"
-          aria-label="Скачать видео"
-        >
-          <Download className="h-[18px] w-[18px]" />
+        <a href={download} className="icon-btn absolute right-4 top-4 h-9 w-9 border-0 bg-white/90 shadow-sm" title="Скачать видео" aria-label="Скачать видео">
+          <ArrowDownToLine className="h-4 w-4" />
         </a>
       ) : null}
 
-      <div className="mt-2.5 min-w-0 px-0.5">
-        <button type="button" onClick={() => onOpen(card)} className="line-clamp-2 text-left text-[14px] font-bold leading-snug text-[var(--ink)]">
+      <div className="min-w-0 px-2 pb-1 pt-3">
+        <button type="button" onClick={() => onOpen(card)} className="line-clamp-1 w-full text-left text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
           {card.title}
         </button>
-        <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--ink-soft)]">
-          <StateDot state={state} />
-          <span className="truncate">
-            {meta.short}
-            {since ? ` · ${since}` : ""}
-          </span>
+        <div className="mt-0.5 truncate text-[12px] text-[var(--ink-faint)]">
+          {card.project_name ? `${card.project_name} · ` : ""}
+          {since ? `с ${since}` : ""}
         </div>
       </div>
 
       {state !== "trash" ? (
-        <div className="mt-2.5 flex">
-          <PublishButton compact published={published} onToggle={() => onTogglePublished(card)} />
+        <div className="px-1 pb-1 pt-2">
+          <PublishButton published={published} onToggle={() => onTogglePublished(card)} />
         </div>
       ) : null}
     </article>

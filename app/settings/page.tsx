@@ -1,30 +1,20 @@
 import { getAdminData } from "@/lib/supabase/data";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
-import { StatusManager } from "@/components/status-manager";
 import { TypeManager } from "@/components/type-manager";
 
+export const dynamic = "force-dynamic";
+
+// Statuses of reels are fixed now (Готов к публикации / Пробный режим / Корзина),
+// so only the plan lists and the reel formats can be changed here.
 export default async function SettingsPage() {
-  const { statuses, types, catalogs } = await getAdminData();
+  const { types, catalogs } = await getAdminData();
 
   return (
-    <main className="page-shell py-8">
-      <div
-        className="mb-6 rounded-[28px] border p-5 backdrop-blur-2xl sm:p-6"
-        style={{
-          borderColor: "var(--theme-border)",
-          background: "var(--theme-surface)",
-          boxShadow: "var(--theme-shadow-lift)"
-        }}
-      >
-        <div className="label">Settings</div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--theme-text)" }}>
-          Statuses and Types
-        </h1>
-      </div>
-
-      <div className="grid gap-8">
+    <main className="page-shell pb-16 pt-6 sm:pt-10">
+      <div className="eyebrow">Режим правки</div>
+      <h1 className="display mt-1 text-[44px] sm:text-[56px]">Настройки</h1>
+      <div className="mt-8 grid gap-8">
         <PlanMetadataManager catalogs={catalogs} />
-        <StatusManager statuses={statuses} />
         <TypeManager types={types} />
       </div>
     </main>

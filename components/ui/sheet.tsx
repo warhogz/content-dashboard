@@ -40,12 +40,12 @@ export function Sheet({
       <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-[rgba(29,30,32,.42)]" onClick={onClose} />
       <div
         className={cn(
-          "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] bg-[var(--card)] shadow-[0_24px_80px_rgba(0,0,0,.18)] [animation:sheetUp_.22s_ease-out] sm:max-w-xl sm:rounded-[24px] sm:[animation:fadeUp_.18s_ease-out]",
+          "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-[var(--card)] shadow-[0_24px_80px_rgba(0,0,0,.18)] [animation:sheetUp_.22s_ease-out] sm:max-w-xl sm:rounded-[28px] sm:[animation:fadeUp_.18s_ease-out]",
           className
         )}
       >
         <div className="flex items-center gap-3 border-b border-[var(--hair)] px-5 py-3.5">
-          <div className="min-w-0 flex-1 truncate text-[17px] font-bold">{title}</div>
+          <div className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.02em]">{title}</div>
           <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-[var(--ink-soft)] hover:bg-[rgba(29,30,32,.06)]" aria-label="Закрыть">
             <X className="h-5 w-5" />
           </button>

@@ -31,7 +31,7 @@ export function useAccount() {
 export function AccountSwitch({ className = "" }: { className?: string }) {
   const { account, setAccount } = useAccount();
   return (
-    <div className={`inline-flex rounded-full border border-[var(--hair)] bg-white p-[3px] ${className}`} role="radiogroup" aria-label="Аккаунт">
+    <div className={`inline-flex rounded-full bg-white/80 p-1 ${className}`} role="radiogroup" aria-label="Аккаунт">
       {(["main", "mena"] as ProjectKey[]).map((key) => {
         const active = key === account;
         return (
@@ -41,7 +41,7 @@ export function AccountSwitch({ className = "" }: { className?: string }) {
             role="radio"
             aria-checked={active}
             onClick={() => setAccount(key)}
-            className="h-8 min-w-[52px] rounded-full px-3 text-[13px] font-bold tracking-wide transition"
+            className="h-8 min-w-[54px] rounded-full px-3 text-[13px] font-medium transition"
             style={{ background: active ? "var(--ink)" : "transparent", color: active ? "#fff" : "var(--ink-soft)" }}
           >
             {ACCOUNT_LABEL[key]}

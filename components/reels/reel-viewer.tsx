@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Copy, CopyPlus, Download, Eye, EyeOff, FolderOpen, Link2, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, Copy, CopyPlus, Eye, EyeOff, FolderOpen, Link2, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -24,7 +24,7 @@ export type ReelActions = {
 
 export function StateSwitch({ value, onChange }: { value: ReelState; onChange: (state: ReelState) => void }) {
   return (
-    <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[rgba(29,30,32,.05)] p-1" role="radiogroup" aria-label="Статус">
+    <div className="grid grid-cols-3 gap-1 rounded-full bg-[#f1f2f3] p-1" role="radiogroup" aria-label="Статус">
       {REEL_STATES.map((state) => {
         const active = state.value === value;
         return (
@@ -34,7 +34,7 @@ export function StateSwitch({ value, onChange }: { value: ReelState; onChange: (
             role="radio"
             aria-checked={active}
             onClick={() => onChange(state.value)}
-            className={cn("flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-[13px] font-bold transition", active ? "bg-white shadow-sm" : "text-[var(--ink-soft)]")}
+            className={cn("flex h-10 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium transition", active ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)]")}
           >
             <span className="h-2 w-2 rounded-full" style={{ background: state.color }} />
             <span className="truncate">{state.value === "ready" ? "Готов" : state.short}</span>
@@ -81,18 +81,18 @@ export function ReelViewer({
   return (
     <Sheet open onClose={onClose} title={card.title} className="sm:max-w-3xl">
       <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:gap-7">
-        <ReelCover src={card.thumbnail_url} alt={card.title} size="full" className="mx-auto aspect-[9/16] w-[62%] rounded-2xl sm:w-full" />
+        <ReelCover src={card.thumbnail_url} alt={card.title} size="full" className="mx-auto aspect-[4/5] w-[70%] rounded-[22px] sm:w-full" />
 
         <div className="min-w-0 space-y-5">
           <div className="space-y-2">
             {download ? (
-              <a href={download} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ink)] text-[15px] font-bold text-white active:scale-[0.99]">
-                <Download className="h-5 w-5" /> Скачать видео
+              <a href={download} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--lime)] text-[15px] font-medium text-[var(--ink)] active:scale-[0.99]">
+                <ArrowDownToLine className="h-5 w-5" /> Скачать видео
               </a>
             ) : null}
             {state !== "trash" ? (
               <div className="flex">
-                <PublishButton published={published} onToggle={() => actions.togglePublished(card)} />
+                <PublishButton size="lg" published={published} publishedAt={card.published_at} onToggle={() => actions.togglePublished(card)} />
               </div>
             ) : null}
           </div>
@@ -117,7 +117,7 @@ export function ReelViewer({
 
           <div className="grid gap-2">
             {card.link ? (
-              <a href={card.link} target="_blank" rel="noreferrer" className="flex h-11 items-center gap-2.5 rounded-xl border border-[var(--hair)] bg-white px-3.5 text-[14px] font-semibold hover:border-[var(--hair-strong)]">
+              <a href={card.link} target="_blank" rel="noreferrer" className="flex h-11 items-center gap-2.5 rounded-full border border-[var(--hair)] bg-white px-4 text-[14px] font-medium hover:border-[var(--hair-strong)]">
                 <FolderOpen className="h-[18px] w-[18px] text-[var(--ink-soft)]" /> Открыть в Dropbox
               </a>
             ) : null}

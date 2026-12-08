@@ -1,14 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { Cormorant_Garamond, Nunito_Sans } from "next/font/google";
+import { Inter_Tight } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
 import { Topbar } from "@/components/topbar";
 import { AccountProvider } from "@/components/account-context";
 import { ACCOUNT_COOKIE } from "@/lib/account";
 
-const sans = Nunito_Sans({ subsets: ["latin", "cyrillic"], variable: "--font-sans", display: "swap" });
-const display = Cormorant_Garamond({ subsets: ["latin", "cyrillic"], weight: ["500", "600"], variable: "--font-display", display: "swap" });
+const sans = Inter_Tight({ subsets: ["latin", "cyrillic"], weight: ["400", "500", "600", "700"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
   title: "NOBÉL · Контент",
@@ -20,7 +19,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f4f0ea"
+  themeColor: "#eceef0"
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -28,7 +27,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const account = cookieStore.get(ACCOUNT_COOKIE)?.value === "mena" ? "mena" : "main";
 
   return (
-    <html lang="ru" className={`${sans.variable} ${display.variable}`}>
+    <html lang="ru" className={sans.variable}>
       <body>
         <AccountProvider initial={account}>
           <ToastProvider>

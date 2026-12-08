@@ -17,7 +17,7 @@ import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, ProjectKey, Status
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-[13px] font-bold text-[var(--ink-soft)]">{label}</span>
+      <span className="text-[13px] font-medium text-[var(--ink-soft)]">{label}</span>
       {children}
       {hint ? <span className="block text-[12px] text-[var(--ink-faint)]">{hint}</span> : null}
     </label>
@@ -30,7 +30,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (val
       type="button"
       onClick={() => onChange(!checked)}
       aria-pressed={checked}
-      className={cn("flex h-11 items-center gap-2.5 rounded-xl border px-3.5 text-[14px] font-semibold transition", checked ? "border-[var(--ink)] bg-white" : "border-[var(--hair)] bg-white text-[var(--ink-soft)]")}
+      className={cn("flex h-11 items-center gap-2.5 rounded-full border px-4 text-[14px] font-semibold transition", checked ? "border-[var(--ink)] bg-white" : "border-[var(--hair)] bg-white text-[var(--ink-soft)]")}
     >
       <span className={cn("grid h-5 w-5 place-items-center rounded-md border-[1.5px]", checked ? "border-[var(--ink)] bg-[var(--ink)] text-white" : "border-[var(--ink-faint)]")}>
         {checked ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : null}
@@ -153,7 +153,7 @@ export function ReelEditor({
         <div className="flex gap-4">
           <button type="button" onClick={() => fileInput.current?.click()} className="relative w-[96px] shrink-0 overflow-hidden rounded-xl" title="Загрузить обложку">
             <ReelCover src={thumbnail} alt="Обложка" className="aspect-[3/4] w-full" />
-            <span className="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-lg bg-white/90 py-1 text-[11px] font-bold">
+            <span className="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-lg bg-white/90 py-1 text-[11px] font-medium">
               <ImagePlus className="h-3.5 w-3.5" /> {uploading ? "…" : "Файл"}
             </span>
           </button>
@@ -200,21 +200,21 @@ export function ReelEditor({
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Аккаунт">
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[rgba(29,30,32,.05)] p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-full bg-[#f1f2f3] p-1">
               {(["main", "mena"] as ProjectKey[]).map((key) => (
-                <button key={key} type="button" onClick={() => setProjectKey(key)} className={cn("h-9 rounded-lg text-[14px] font-bold", projectKey === key ? "bg-white shadow-sm" : "text-[var(--ink-soft)]")}>
+                <button key={key} type="button" onClick={() => setProjectKey(key)} className={cn("h-9 rounded-full text-[14px] font-medium", projectKey === key ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)]")}>
                   {ACCOUNT_LABEL[key]}
                 </button>
               ))}
             </div>
           </Field>
           <Field label="Статус">
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[rgba(29,30,32,.05)] p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-full bg-[#f1f2f3] p-1">
               {[
                 { value: false, label: "Готов" },
                 { value: true, label: "Пробный" }
               ].map((option) => (
-                <button key={option.label} type="button" onClick={() => setTrial(option.value)} className={cn("h-9 rounded-lg text-[14px] font-bold", trial === option.value ? "bg-white shadow-sm" : "text-[var(--ink-soft)]")}>
+                <button key={option.label} type="button" onClick={() => setTrial(option.value)} className={cn("h-9 rounded-full text-[14px] font-medium", trial === option.value ? "bg-[var(--ink)] text-white" : "text-[var(--ink-soft)]")}>
                   {option.label}
                 </button>
               ))}

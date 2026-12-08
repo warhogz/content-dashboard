@@ -2,9 +2,9 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, Plus, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { ReelCard } from "@/components/reels/reel-card";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
@@ -26,10 +26,65 @@ const TABS: Array<{ value: Tab; label: string }> = [
 ];
 
 const PUBLISH: Array<{ value: PublishFilter; label: string }> = [
-  { value: "any", label: "Все" },
   { value: "no", label: "Не опубликованы" },
   { value: "yes", label: "Опубликованы" }
 ];
+
+type Counts = Record<Tab, number>;
+type TileDef = {
+  key: string;
+  label: string;
+  background: string;
+  dark?: boolean;
+  value: (counts: Counts, published: number) => number;
+  hint: (counts: Counts, published: number) => string;
+  isActive: (tab: Tab, publish: PublishFilter) => boolean;
+  apply: (active: boolean, setTab: (tab: Tab) => void, setPublish: (value: PublishFilter) => void) => void;
+};
+
+// Big count tiles on top; a tap filters the list, a second tap clears it.
+const TILES: TileDef[] = [
+  {
+    key: "new",
+    label: "Новые за неделю",
+    background: "var(--tile-dark)",
+    dark: true,
+    value: (c) => c.new,
+    hint: () => "идут первыми",
+    isActive: (tab) => tab === "new",
+    apply: (active, setTab, setPublish) => { setTab(active ? "all" : "new"); setPublish("any"); }
+  },
+  {
+    key: "ready",
+    label: "Готовы к публикации",
+    background: "var(--tile-green)",
+    value: (c) => c.ready,
+    hint: () => "роликов",
+    isActive: (tab) => tab === "ready",
+    apply: (active, setTab, setPublish) => { setTab(active ? "all" : "ready"); setPublish("any"); }
+  },
+  {
+    key: "trial",
+    label: "Пробный режим",
+    background: "var(--tile-peach)",
+    value: (c) => c.trial,
+    hint: () => "роликов",
+    isActive: (tab) => tab === "trial",
+    apply: (active, setTab, setPublish) => { setTab(active ? "all" : "trial"); setPublish("any"); }
+  },
+  {
+    key: "published",
+    label: "Опубликовано",
+    background: "var(--tile-sky)",
+    value: (_c, p) => p,
+    hint: (c, p) => `из ${c.all}`,
+    isActive: (tab, publish) => tab === "all" && publish === "yes",
+    apply: (active, setTab, setPublish) => { setTab("all"); setPublish(active ? "any" : "yes"); }
+  }
+];
+
+const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 
 function formData(values: Record<string, string>) {
   const data = new FormData();
@@ -73,6 +128,13 @@ export function ReelsPage({
   const stateOf = useCallback((card: ContentCard) => reelState(card, statusById), [statusById]);
 
   const scoped = useMemo(() => items.filter((card) => (card.project_key || "main") === account && (editable || !card.is_hidden)), [items, account, editable]);
+
+  const todayLabel = useMemo(() => {
+    const d = new Date(now);
+    return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+  }, [now]);
+
+  const publishedCount = useMemo(() => scoped.filter((card) => card.published_at && stateOf(card) !== "trash").length, [scoped, stateOf]);
 
   const counts = useMemo(() => {
     const result: Record<Tab, number> = { all: 0, new: 0, ready: 0, trial: 0, trash: 0 };
@@ -193,60 +255,76 @@ export function ReelsPage({
 
   const openCard = useCallback((card: ContentCard) => setOpenId(card.id), []);
   const opened = openId ? items.find((card) => card.id === openId) ?? null : null;
-  const total = counts.all;
   const filtersOn = tab !== "all" || publish !== "any" || typeId || query;
 
   return (
-    <main className="page-shell pb-16 pt-6 sm:pt-10">
+    <main className="page-shell pb-16 pt-5 sm:pt-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="eyebrow">{ACCOUNT_LABEL[account]} · контент</div>
-          <h1 className="display mt-1 text-[44px] sm:text-[56px]">Рилс</h1>
-          <p className="mt-1 text-[14px] text-[var(--ink-soft)]">
-            {total} {plural(total, "ролик", "ролика", "роликов")}
-            {counts.trial ? ` · ${counts.trial} в пробном режиме` : ""}
-            {counts.new ? ` · ${counts.new} ${plural(counts.new, "новый", "новых", "новых")}` : ""}
-          </p>
+          <div className="eyebrow">{todayLabel}</div>
+          <h1 className="display mt-2 text-[44px] sm:text-[60px]">
+            Рилс <span className="text-[var(--ink-faint)]">{ACCOUNT_LABEL[account]}</span>
+          </h1>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <label className="relative flex-1 sm:w-72 sm:flex-none">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-faint)]" />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по названию или проекту" className="field pl-10" type="search" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-faint)]" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск" className="field rounded-full bg-white/80 pl-11" type="search" />
           </label>
           {editable ? (
-            <Button size="lg" onClick={() => setEditing({ card: null })} className="h-11">
-              <Plus className="h-5 w-5" /> <span className="hidden sm:inline">Ролик</span>
-            </Button>
+            <button type="button" onClick={() => setEditing({ card: null })} className="inline-flex h-[46px] shrink-0 items-center gap-2 rounded-full bg-[var(--ink)] px-5 text-[14px] font-medium text-white active:scale-[0.98]">
+              <Plus className="h-5 w-5" /> <span className="hidden sm:inline">Добавить ролик</span>
+            </button>
           ) : null}
         </div>
       </header>
 
-      <div className="sticky top-14 z-30 -mx-4 mt-5 border-b border-[var(--hair)] bg-[rgba(244,240,234,.92)] px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 md:top-16 lg:-mx-10 lg:px-10">
-        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {TILES.map((tile) => {
+          const active = tile.isActive(tab, publish);
+          return (
+            <button
+              key={tile.key}
+              type="button"
+              onClick={() => tile.apply(active, setTab, setPublish)}
+              className={cn("tile relative flex min-h-[112px] flex-col justify-between p-4 text-left transition sm:min-h-[150px] sm:p-5", active && "ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg)]")}
+              style={{ background: tile.background, color: tile.dark ? "#fff" : "var(--ink)" }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[13px] font-medium sm:text-[14px]" style={{ opacity: tile.dark ? 0.75 : 0.7 }}>
+                  {tile.label}
+                </span>
+                <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full sm:h-9 sm:w-9", tile.dark ? "bg-white/10" : "bg-white/70")}>
+                  <ArrowUpRight className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="flex items-end gap-2">
+                <span className="num text-[38px] leading-none sm:text-[56px]">{tile.value(counts, publishedCount)}</span>
+                <span className="mb-1 truncate text-[12px] sm:text-[13px]" style={{ opacity: tile.dark ? 0.6 : 0.55 }}>
+                  {tile.hint(counts, publishedCount)}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      <div className="sticky top-0 z-30 -mx-4 mt-5 bg-[rgba(236,238,240,.88)] px-4 py-3 sm:-mx-6 sm:px-6 md:top-[76px] lg:-mx-10 lg:px-10">
+        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1">
           {TABS.map((item) => (
             <button key={item.value} type="button" className="chip" data-active={tab === item.value} onClick={() => setTab(item.value)}>
-              {item.value === "new" && counts.new ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--burgundy)]" /> : null}
               {item.label}
               <span className="chip-count">{counts[item.value]}</span>
             </button>
           ))}
-        </div>
-        <div className="no-scrollbar -mx-1 mt-2 flex items-center gap-2 overflow-x-auto px-1">
-          <div className="inline-flex shrink-0 rounded-full bg-[rgba(29,30,32,.05)] p-[3px]">
-            {PUBLISH.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => setPublish(item.value)}
-                className="h-8 whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition"
-                style={{ background: publish === item.value ? "#fff" : "transparent", color: publish === item.value ? "var(--ink)" : "var(--ink-soft)", boxShadow: publish === item.value ? "0 1px 3px rgba(0,0,0,.08)" : "none" }}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" />
+          {PUBLISH.map((item) => (
+            <button key={item.value} type="button" className="chip" data-active={publish === item.value && item.value !== "any"} onClick={() => setPublish(publish === item.value ? "any" : item.value)}>
+              {item.label}
+            </button>
+          ))}
           {usedTypes.length > 1 ? (
-            <select value={typeId} onChange={(event) => setTypeId(event.target.value)} className="h-9 shrink-0 rounded-full border border-[var(--hair)] bg-white px-3 text-[13px] font-bold text-[var(--ink-soft)]">
+            <select value={typeId} onChange={(event) => setTypeId(event.target.value)} className="chip shrink-0 appearance-none pr-4">
               <option value="">Все форматы</option>
               {usedTypes.map((type) => (
                 <option key={type.id} value={type.id}>
@@ -264,7 +342,7 @@ export function ReelsPage({
                 setTypeId("");
                 setQuery("");
               }}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[13px] font-bold text-[var(--ink-soft)] hover:text-[var(--ink)]"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)]"
             >
               <X className="h-3.5 w-3.5" /> Сбросить
             </button>
@@ -273,14 +351,14 @@ export function ReelsPage({
       </div>
 
       {visible.length ? (
-        <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6">
+        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
           {visible.map((card) => (
             <ReelCard key={card.id} card={card} state={stateOf(card)} isNew={isNewReel(card, now)} editable={editable} onOpen={openCard} onTogglePublished={togglePublished} />
           ))}
         </div>
       ) : (
         <div className="mt-16 text-center">
-          <div className="display text-[28px]">Здесь пока пусто</div>
+          <div className="display text-[32px]">Здесь пока пусто</div>
           <p className="mt-2 text-[14px] text-[var(--ink-soft)]">{filtersOn ? "Под эти фильтры ничего не подходит." : "Роликов в этом аккаунте ещё нет."}</p>
         </div>
       )}
