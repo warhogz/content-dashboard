@@ -7,7 +7,7 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
     <div className="relative">
       <select
         {...props}
-        className={cn("h-11 w-full appearance-none rounded-2xl border px-4 pr-11 text-sm outline-none transition backdrop-blur-xl focus:ring-4 focus:ring-[var(--theme-input-ring)]", props.className)}
+        className={cn("h-11 w-full appearance-none rounded-xl border px-4 pr-11 text-sm outline-none transition focus:ring-4 focus:ring-[var(--theme-input-ring)]", props.className)}
         style={{
           borderColor: "var(--theme-border)",
           background: "var(--theme-input-bg)",

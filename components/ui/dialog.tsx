@@ -25,10 +25,10 @@ export function Dialog({
   // Portal to <body>: <main> is its own stacking context (z-index: 1) and would sit under the sticky topbar.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <button aria-label="Закрыть" className="absolute inset-0 backdrop-blur-2xl" style={{ background: "var(--theme-overlay)" }} onClick={() => onOpenChange(false)} />
+      <button aria-label="Закрыть" className="absolute inset-0" style={{ background: "var(--theme-overlay)" }} onClick={() => onOpenChange(false)} />
       <div className={cn("relative z-10 w-full px-0 sm:max-w-4xl sm:px-4", className)}>
         <div
-          className="overflow-hidden rounded-t-[30px] border sm:rounded-[32px]"
+          className="overflow-hidden rounded-t-[24px] border sm:rounded-[24px]"
           style={{
             borderColor: "var(--theme-border)",
             background: "var(--theme-panel-bg)",

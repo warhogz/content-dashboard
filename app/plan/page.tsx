@@ -1,17 +1,9 @@
-import { PublicPlanWorkspace } from "@/components/public-plan-workspace";
-import { getPublicPlannerData } from "@/lib/supabase/planner-data";
-import { EmptyState } from "@/components/empty-state";
+import { PublicPlan } from "@/components/plan/public-plan";
+import { isValidMonthKey, toIsoDate } from "@/lib/plan/dates";
+import { getPlanSnapshot } from "@/lib/supabase/planner-data";
 
-export default async function PlanRoutePage() {
-  const planner = await getPublicPlannerData();
+export default async function PlanRoutePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  const [{ month }, plan] = await Promise.all([searchParams, getPlanSnapshot({ withLibrary: false })]);
 
-  return (
-    <main className="page-shell py-6 sm:py-8">
-      {planner.weeks.length ? (
-        <PublicPlanWorkspace weeks={planner.weeks} />
-      ) : (
-        <EmptyState title="Plan is empty" description="No weeks have been assembled in the planner yet." />
-      )}
-    </main>
-  );
+  return <PublicPlan slots={plan.slots} cards={plan.cards} serverToday={toIsoDate(new Date())} initialMonth={isValidMonthKey(month) ? month : null} />;
 }

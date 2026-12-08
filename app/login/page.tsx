@@ -49,18 +49,20 @@ export default function LoginPage() {
       title: "Успешный вход"
     });
 
-    router.push("/admin");
+    const next = new URLSearchParams(window.location.search).get("next");
+    router.push(next && next.startsWith("/admin") ? next : "/admin");
     router.refresh();
   }
 
   return (
-    <main className="page-shell flex min-h-[calc(100vh-4rem)] items-center justify-center py-10">
+    <main className="page-shell flex min-h-[100dvh] flex-col items-center justify-center gap-8 py-10">
+      <a href="/" className="text-[20px] font-extrabold tracking-[0.3em]">NOBÉL</a>
       <Card className="w-full max-w-md">
         <CardContent className="space-y-5 p-6">
           <div>
-            <CardTitle>Вход в админ-панель</CardTitle>
+            <CardTitle>Вход для правки</CardTitle>
             <CardDescription className="mt-1">
-              Вход по email и паролю
+              Почта и пароль, которые тебе выдали
             </CardDescription>
           </div>
 

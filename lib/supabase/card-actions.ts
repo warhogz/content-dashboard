@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
 import { ARCHIVE_STATUS_SLUG, type CardAspectRatio, type CardCropMode, type ProjectKey } from "@/lib/types";
 
 type ActionResult = { ok: true; message: string } | { ok: false; message: string };
@@ -27,9 +28,21 @@ function extractThumbnailStoragePath(thumbnailUrl: string | null | undefined) {
   }
 }
 
+// Writes need a signed-in user; the service client is used only after that check.
 async function getService() {
   if (!hasSupabase()) return null;
+  const session = await createSupabaseServerClient();
+  const { data } = (await session?.auth.getUser()) ?? { data: { user: null } };
+  if (!data.user) return null;
   return createSupabaseServiceClient();
+}
+
+const NO_ACCESS = "Нужно войти на сайт (или Supabase не настроен)";
+
+// Columns added by supabase/redesign-reels.sql. Until it is run, saving works without them.
+function isMissingColumn(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the .* column/i.test(error.message || "");
 }
 
 async function removeThumbnailFromStorage(
@@ -96,7 +109,7 @@ async function getFirstActiveStatusId(supabase: NonNullable<Awaited<ReturnType<t
 
 export async function upsertCardAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase is not configured");
+  if (!supabase) return fail(NO_ACCESS);
 
   const id = String(formData.get("id") || "");
   let previousThumbnailUrl: string | null = null;
@@ -119,6 +132,7 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
     room_zone: parseOptionalTextValue(formData.get("room_zone")),
     ready_for_plan: formData.get("ready_for_plan") === "on"
   };
+  const refUrl = cleanRefUrl(String(formData.get("ref_url") || "")) || null;
 
   if (!payload.title || !payload.type_id || !payload.status_id || !payload.link) {
     return fail("Fill in title, type, status and link");
@@ -155,7 +169,8 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
         }
       : payload;
 
-    const { error } = await supabase.from("cards").update(nextPayload).eq("id", id);
+    let { error } = await supabase.from("cards").update({ ...nextPayload, ref_url: refUrl }).eq("id", id);
+    if (isMissingColumn(error)) ({ error } = await supabase.from("cards").update(nextPayload).eq("id", id));
     if (error) return fail(error.message);
 
     if (previousThumbnailUrl && previousThumbnailUrl !== payload.thumbnail_url) {
@@ -170,23 +185,19 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
       project_key: payload.project_key
     });
 
-    const { error } = await supabase.from("cards").insert({
-      ...payload,
-      sort_order,
-      is_archived: false,
-      archived_at: null,
-      archived_from_status_id: null
-    });
+    const row = { ...payload, sort_order, is_archived: false, archived_at: null, archived_from_status_id: null };
+    let { error } = await supabase.from("cards").insert({ ...row, ref_url: refUrl });
+    if (isMissingColumn(error)) ({ error } = await supabase.from("cards").insert(row));
     if (error) return fail(error.message);
   }
 
   await refreshAll();
-  return ok("Card saved");
+  return ok("Сохранено");
 }
 
 export async function deleteCardAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase is not configured");
+  if (!supabase) return fail(NO_ACCESS);
 
   const id = String(formData.get("id") || "");
   if (!id) return fail("ID not found");
@@ -206,12 +217,12 @@ export async function deleteCardAction(formData: FormData): Promise<ActionResult
   });
 
   await refreshAll();
-  return ok("Card deleted");
+  return ok("Удалено");
 }
 
 export async function duplicateCardAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase is not configured");
+  if (!supabase) return fail(NO_ACCESS);
 
   const id = String(formData.get("id") || "");
   const { data, error } = await supabase
@@ -232,7 +243,7 @@ export async function duplicateCardAction(formData: FormData): Promise<ActionRes
 
   const insert = {
     project_key: projectKey,
-    title: `${data.title} — copy`,
+    title: `${data.title} — копия`,
     type_id: data.type_id,
     status_id: duplicateStatusId,
     link: data.link,
@@ -264,12 +275,12 @@ export async function duplicateCardAction(formData: FormData): Promise<ActionRes
   if (insertError) return fail(insertError.message);
 
   await refreshAll();
-  return ok("Duplicate created");
+  return ok("Копия создана");
 }
 
 export async function toggleCardHiddenAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase is not configured");
+  if (!supabase) return fail(NO_ACCESS);
 
   const id = String(formData.get("id") || "");
   const current = String(formData.get("is_hidden") || "false") === "true";
@@ -282,7 +293,7 @@ export async function toggleCardHiddenAction(formData: FormData): Promise<Action
 
 export async function toggleCardPinnedAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase is not configured");
+  if (!supabase) return fail(NO_ACCESS);
 
   const id = String(formData.get("id") || "");
   const current = String(formData.get("is_pinned") || "false") === "true";
@@ -295,7 +306,7 @@ export async function toggleCardPinnedAction(formData: FormData): Promise<Action
 
 export async function toggleCardArchivedAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase is not configured");
+  if (!supabase) return fail(NO_ACCESS);
 
   const id = String(formData.get("id") || "");
   if (!id) return fail("ID not found");
@@ -354,4 +365,55 @@ export async function toggleCardArchivedAction(formData: FormData): Promise<Acti
 
   await refreshAll();
   return ok("Card restored from archive");
+}
+
+/* ---------- Reels: state (ready / trial / trash) and the "published" mark ---------- */
+
+async function statusIdBySlug(supabase: NonNullable<Awaited<ReturnType<typeof getService>>>, slug: string) {
+  const { data } = await supabase.from("statuses").select("id").eq("slug", slug).maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
+// Moves a reel between «Готов к публикации», «Пробный режим» and «Корзина». Needs sign-in.
+export async function setReelStateAction(id: string, state: ReelState): Promise<ActionResult> {
+  const supabase = await getService();
+  if (!supabase) return fail(NO_ACCESS);
+  if (!id) return fail("ID not found");
+
+  if (state === "trash") {
+    const { data: card } = await supabase.from("cards").select("status_id, is_archived").eq("id", id).maybeSingle();
+    if (card?.is_archived) return ok("Уже в корзине");
+    const { error } = await supabase
+      .from("cards")
+      .update({ is_archived: true, archived_at: new Date().toISOString(), archived_from_status_id: card?.status_id ?? null })
+      .eq("id", id);
+    if (error) return fail(error.message);
+    return ok("Перенесено в корзину");
+  }
+
+  const slug = state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG;
+  const statusId = await statusIdBySlug(supabase, slug);
+  if (!statusId) return fail(state === "trial" ? "Нет статуса «Пробный режим» — запусти redesign-reels.sql" : "Нет статуса «Готов к публикации»");
+
+  const { error } = await supabase
+    .from("cards")
+    .update({ status_id: statusId, is_archived: false, archived_at: null, archived_from_status_id: null })
+    .eq("id", id);
+  if (error) return fail(error.message);
+  return ok(state === "trial" ? "Перенесено в «Пробный режим»" : "Перенесено в «Готов к публикации»");
+}
+
+// The «Опубликовано» mark. By the owner's choice it works without signing in,
+// so it can only touch this one field.
+export async function setReelPublishedAction(id: string, published: boolean): Promise<ActionResult & { published_at?: string | null }> {
+  if (!hasSupabase()) return fail("Supabase не настроен: в локальном просмотре отметка не сохраняется");
+  const supabase = createSupabaseServiceClient();
+  if (!supabase) return fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("ID not found");
+
+  const publishedAt = published ? new Date().toISOString() : null;
+  const { error } = await supabase.from("cards").update({ published_at: publishedAt }).eq("id", id);
+  if (isMissingColumn(error)) return fail("Сначала нужно запустить supabase/redesign-reels.sql");
+  if (error) return fail(error.message);
+  return { ok: true, message: published ? "Отмечено как опубликованное" : "Отметка снята", published_at: publishedAt };
 }

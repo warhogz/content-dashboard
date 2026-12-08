@@ -6,7 +6,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={cn(
-        "h-11 w-full rounded-2xl border px-4 text-sm outline-none transition placeholder:text-[color:var(--theme-text-muted)] focus:ring-4 focus:ring-[var(--theme-input-ring)]",
+        "h-11 w-full rounded-xl border px-4 text-sm outline-none transition placeholder:text-[color:var(--theme-text-muted)] focus:ring-4 focus:ring-[var(--theme-input-ring)]",
         props.className
       )}
       style={{

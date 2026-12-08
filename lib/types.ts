@@ -71,6 +71,10 @@ export interface ContentCard {
   plan_priority?: number | null;
   subtitle: string | null;
   notes: string | null;
+  // Added by supabase/redesign-reels.sql (missing until it is run).
+  published_at?: string | null;
+  status_changed_at?: string | null;
+  ref_url?: string | null;
   created_at?: string;
   updated_at?: string;
   status?: StatusRow;
@@ -206,20 +210,12 @@ export interface PlanEntryRow {
 
 export const STATUS_PRIORITY: Record<string, number> = {
   done: 1,
-  "waiting-feedback": 2,
-  revisions: 3,
-  "in-progress": 4,
-  target: 5,
-  trial: 6
+  trial: 2
 };
 
 export const DEFAULT_STATUS_SEED: Omit<StatusRow, "id" | "created_at" | "updated_at">[] = [
-  { title: "Готово", slug: "done", color: "#16a34a", sort_order: 1, is_active: true, show_on_public: true },
-  { title: "Ждет обратной связи", slug: "waiting-feedback", color: "#d97706", sort_order: 2, is_active: true, show_on_public: true },
-  { title: "На правках", slug: "revisions", color: "#dc2626", sort_order: 3, is_active: true, show_on_public: true },
-  { title: "В работе", slug: "in-progress", color: "#2563eb", sort_order: 4, is_active: true, show_on_public: true },
-  { title: "Таргет", slug: "target", color: "#db2777", sort_order: 5, is_active: true, show_on_public: true },
-  { title: "Пробный режим", slug: "trial", color: "#0d9488", sort_order: 6, is_active: true, show_on_public: true }
+  { title: "Готов к публикации", slug: "done", color: "#4f6a86", sort_order: 1, is_active: true, show_on_public: true },
+  { title: "Пробный режим", slug: "trial", color: "#a5713a", sort_order: 2, is_active: true, show_on_public: true }
 ];
 
 export const DEFAULT_TYPE_SEED: Omit<CardTypeRow, "id" | "created_at" | "updated_at">[] = [

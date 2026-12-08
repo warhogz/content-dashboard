@@ -20,11 +20,11 @@ export function ToastProvider({ children }: React.PropsWithChildren) {
   return (
     <ToastContext.Provider value={{ push }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[60] flex w-[min(92vw,360px)] flex-col gap-3">
+      <div className="fixed bottom-[calc(var(--tabbar-h)+16px+env(safe-area-inset-bottom))] left-1/2 z-[60] flex w-[min(92vw,380px)] -translate-x-1/2 flex-col gap-2 md:bottom-6 md:left-auto md:right-6 md:translate-x-0">
         {items.map((item) => (
           <div
             key={item.id}
-            className="rounded-2xl border p-4 backdrop-blur-md"
+            className="rounded-2xl border p-4"
             style={{
               borderColor: "var(--theme-border)",
               background: "var(--theme-panel-bg)",

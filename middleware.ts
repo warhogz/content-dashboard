@@ -37,6 +37,8 @@ export async function middleware(req: NextRequest) {
     if (protectedRoute && !session) {
       const loginUrl = req.nextUrl.clone();
       loginUrl.pathname = "/login";
+      loginUrl.search = "";
+      loginUrl.searchParams.set("next", req.nextUrl.pathname);
       return NextResponse.redirect(loginUrl);
     }
 

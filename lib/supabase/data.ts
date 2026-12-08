@@ -42,6 +42,26 @@ const BASE_CARD_SELECT = [
   "updated_at"
 ].join(", ");
 
+// Columns from supabase/redesign-reels.sql. If they are not there yet, cards load without them
+// (never fall back to demo data on the live site because of this).
+const EXTRA_CARD_SELECT = "published_at, status_changed_at, ref_url";
+
+async function queryCards(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>, label: string) {
+  const run = (columns: string) =>
+    safeQuery<ContentCard[]>(
+      async (signal) =>
+        await supabase
+          .from("cards")
+          .select(`${columns}, status:statuses!cards_status_id_fkey(*), type:card_types(*)`)
+          .order("is_pinned", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("sort_order")
+          .abortSignal(signal),
+      label
+    );
+  return (await run(`${BASE_CARD_SELECT}, ${EXTRA_CARD_SELECT}`)) ?? (await run(BASE_CARD_SELECT));
+}
+
 type PlannerWeekLite = {
   id: string;
   month_label: string;
@@ -290,17 +310,7 @@ export async function getDashboardData() {
           .abortSignal(signal),
       "dashboard-types"
     ),
-    safeQuery<ContentCard[]>(
-      async (signal) =>
-        await supabase
-          .from("cards")
-          .select(`${BASE_CARD_SELECT}, status:statuses!cards_status_id_fkey(*), type:card_types(*)`)
-          .order("is_pinned", { ascending: false })
-          .order("created_at", { ascending: false })
-          .order("sort_order")
-          .abortSignal(signal),
-      "dashboard-cards"
-    ),
+    queryCards(supabase, "dashboard-cards"),
     safeQuery<Array<Record<string, unknown>>>(
       async (signal) =>
         await supabase
@@ -326,7 +336,7 @@ export async function getDashboardData() {
   return {
     statuses: normalizeStatuses(statuses) ?? fallback.statuses,
     types: types ?? fallback.types,
-    cards: attachScheduledDates(normalizedCards, normalizedWeeks, normalizedEntries) ?? fallback.cards
+    cards: attachScheduledDates(normalizedCards, normalizedWeeks, normalizedEntries) ?? []
   };
 }
 
@@ -369,17 +379,7 @@ export async function getAdminData() {
           .abortSignal(signal),
       "admin-types"
     ),
-    safeQuery<ContentCard[]>(
-      async (signal) =>
-        await supabase
-          .from("cards")
-          .select(`${BASE_CARD_SELECT}, status:statuses!cards_status_id_fkey(*), type:card_types(*)`)
-          .order("is_pinned", { ascending: false })
-          .order("created_at", { ascending: false })
-          .order("sort_order")
-          .abortSignal(signal),
-      "admin-cards"
-    ),
+    queryCards(supabase, "admin-cards"),
     getPlanMetadataCatalogs(),
     safeQuery<Array<Record<string, unknown>>>(
       async (signal) =>
@@ -406,7 +406,7 @@ export async function getAdminData() {
   return {
     statuses: normalizeStatuses(statuses) ?? fallback.statuses,
     types: types ?? fallback.types,
-    cards: attachScheduledDates(normalizedCards, normalizedWeeks, normalizedEntries) ?? fallback.cards,
+    cards: attachScheduledDates(normalizedCards, normalizedWeeks, normalizedEntries) ?? [],
     catalogs: (catalogs as PlanMetadataCatalogs) ?? { projects: [], rooms: [], categories: [] }
   };
 }
