@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, ArrowUpRight, Eye, EyeOff, FileText, FolderOpen, Instagram, Pencil, PenTool, Send, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowUpRight, Eye, EyeOff, FileText, FolderOpen, Instagram, Pencil, PenTool, Trash2 } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselQuickEdit } from "@/components/carousels/carousel-card";
 import { ATTENTION_COLOR, CarouselCover, FlagChip, StatusDot } from "@/components/carousels/carousel-parts";
@@ -38,18 +38,15 @@ export function CarouselViewer({
   open = true,
   carousel,
   onClose,
-  onDelete,
-  onSendToFeed
+  onDelete
 }: {
   open?: boolean;
   carousel: CarouselRow | null;
   onClose: () => void;
   onDelete: (carousel: CarouselRow) => void;
-  onSendToFeed: (carousel: CarouselRow) => Promise<void>;
 }) {
   const store = useCarouselStore();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sending, setSending] = useState(false);
 
   if (!carousel) return null;
 
@@ -222,20 +219,6 @@ export function CarouselViewer({
             <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--hair)] pt-4 [&>button]:h-10 sm:[&>button]:h-9">
               <Button size="sm" onClick={() => store.edit(carousel)}>
                 <Pencil className="h-4 w-4" /> Изменить всё
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={sending || Boolean(carousel.feed_card_id)}
-                title={carousel.feed_card_id ? "Карточка уже есть в ленте" : "Создать карточку в ленте с этой обложкой и ссылкой"}
-                onClick={async () => {
-                  setSending(true);
-                  await onSendToFeed(carousel);
-                  setSending(false);
-                }}
-              >
-                <Send className="h-4 w-4" />
-                {carousel.feed_card_id ? "Уже в ленте" : sending ? "Отправляю…" : "В ленту"}
               </Button>
               <Button size="sm" variant="secondary" onClick={() => store.update(carousel.id, { is_hidden: !carousel.is_hidden })} title={carousel.is_hidden ? "Снова показывать на общей странице" : "Не показывать на общей странице"}>
                 {carousel.is_hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}

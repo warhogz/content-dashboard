@@ -13,8 +13,8 @@ import { useCountUp } from "@/components/use-count-up";
 import { ReelCard, ReelCover } from "@/components/reels/reel-card";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { ReelEditor } from "@/components/reels/reel-editor";
-import { deleteCardAction, duplicateCardAction, setReelPublishedAction, setReelStateAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
-import { isNewReel, NEW_FOR_DAYS, READY_STATUS_SLUG, reelState, sortReels, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { deleteCardAction, duplicateCardAction, setReelPublishedAction, setReelStateAction, setReelTrialAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
+import { isNewReel, isReelType, NEW_FOR_DAYS, READY_STATUS_SLUG, reelState, sortReels, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { upcomingPlanWeek } from "@/lib/plan/week";
 import { plural } from "@/lib/carousels";
@@ -138,7 +138,11 @@ export function ReelsPage({
   const typeById = useMemo(() => new Map(types.map((type) => [type.id, type])), [types]);
   const stateOf = useCallback((card: ContentCard) => reelState(card, statusById), [statusById]);
 
-  const scoped = useMemo(() => items.filter((card) => (card.project_key || "main") === account && (editable || !card.is_hidden)), [items, account, editable]);
+  // Only reels: old posts and carousels from the former feed stay in the database but are not listed.
+  const scoped = useMemo(
+    () => items.filter((card) => (card.project_key || "main") === account && (editable || !card.is_hidden) && isReelType(typeById.get(card.type_id) ?? card.type)),
+    [items, account, editable, typeById]
+  );
 
   const todayLabel = useMemo(() => {
     const d = calendarDay(now);
@@ -292,9 +296,11 @@ export function ReelsPage({
               status_changed_at: nowIso,
               status_id: statuses.find((status) => status.slug === (state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG))?.id ?? card.status_id
             };
-      run(card, change, () => setReelStateAction(card.id, state), state === "trash" ? "Перенесено в корзину" : state === "trial" ? "Теперь в «Пробном режиме»" : card.published_at ? "Теперь «Опубликован» для всех" : "Теперь «Готов к публикации»");
+      // Without sign-in a reel can only move between «Готов» and «Пробный режим».
+      const save = () => (editable ? setReelStateAction(card.id, state) : setReelTrialAction(card.id, state === "trial"));
+      run(card, change, save, state === "trash" ? "Перенесено в корзину" : state === "trial" ? "Теперь в «Пробном режиме»" : card.published_at ? "Теперь «Опубликован» для всех" : "Теперь «Готов к публикации»");
     },
-    [run, stateOf, statuses]
+    [run, stateOf, statuses, editable]
   );
 
   const actions: ReelActions = useMemo(

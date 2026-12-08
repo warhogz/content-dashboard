@@ -411,6 +411,28 @@ export async function setReelStateAction(id: string, state: ReelState): Promise<
   return ok(state === "trial" ? "Перенесено в «Пробный режим»" : "Перенесено в «Готов к публикации»");
 }
 
+// «Пробный режим» from the opened reel. Like the «Опубликовано» mark it works without signing in,
+// so it can only move a reel that is not in the trash between «Готов к публикации» and «Пробный режим».
+export async function setReelTrialAction(id: string, trial: boolean): Promise<ActionResult> {
+  if (!hasSupabase()) return fail("Supabase не настроен: в локальном просмотре изменение не сохраняется");
+  const supabase = createSupabaseServiceClient();
+  if (!supabase) return fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("ID not found");
+
+  const { data: card } = await supabase.from("cards").select("is_archived, status_id").eq("id", id).maybeSingle();
+  if (!card) return fail("Ролик не найден");
+  if (card.is_archived) return fail("Ролик в корзине");
+
+  const statusId = await statusIdBySlug(supabase, trial ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG);
+  if (!statusId) return fail(trial ? "Нет статуса «Пробный режим» — запусти redesign-reels.sql" : "Нет статуса «Готов к публикации»");
+  const archiveId = await statusIdBySlug(supabase, ARCHIVE_STATUS_SLUG);
+  if (archiveId && card.status_id === archiveId) return fail("Ролик в корзине");
+
+  const { error } = await supabase.from("cards").update({ status_id: statusId }).eq("id", id);
+  if (error) return fail(error.message);
+  return ok(trial ? "Перенесено в «Пробный режим»" : "Перенесено в «Готов к публикации»");
+}
+
 // The «Опубликовано» mark. By the owner's choice it works without signing in,
 // so it can only touch this one field.
 export async function setReelPublishedAction(id: string, published: boolean): Promise<ActionResult & { published_at?: string | null }> {

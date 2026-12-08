@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Copy, Send, CopyPlus, Eye, EyeOff, FolderOpen, Link2, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Copy, Send, CopyPlus, Eye, EyeOff, FlaskConical, FolderOpen, Link2, Pencil, Pin, PinOff, RotateCcw, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -151,7 +151,33 @@ export function ReelViewer({
             </div>
           ) : null}
 
-          {trial && published && editable ? (
+          {/* «Пробный режим» right from the opened reel, also without signing in. */}
+          {state === "ready" && !published ? (
+            <button
+              type="button"
+              onClick={() => actions.setState(card, "trial")}
+              className="mt-2 flex h-12 w-full items-center gap-2.5 rounded-[18px] bg-[linear-gradient(135deg,rgba(222,138,69,.07),rgba(241,174,116,.15))] px-4 text-left text-[13px] shadow-[inset_0_0_0_1px_rgba(201,105,42,.2)] transition hover:shadow-[inset_0_0_0_1px_rgba(201,105,42,.36)] active:scale-[.99]"
+            >
+              <FlaskConical className="h-4 w-4 shrink-0 text-[#b8632a]" />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">В пробный режим</span>
+                <span className="text-[var(--ink-soft)]"> · сначала выложим пробно</span>
+              </span>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-soft)]" />
+            </button>
+          ) : null}
+
+          {trial && !published && !editable ? (
+            <button
+              type="button"
+              onClick={() => actions.setState(card, "ready")}
+              className="mt-1 inline-flex h-10 items-center gap-2 self-start rounded-full px-2 text-[13px] text-[var(--ink-soft)] transition hover:text-[var(--ink)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Убрать из пробного режима
+            </button>
+          ) : null}
+
+          {trial && published ? (
             <button
               type="button"
               onClick={() => actions.setState(card, "ready")}

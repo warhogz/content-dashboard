@@ -108,3 +108,17 @@ export function downloadUrl(link: string | null | undefined) {
   if (!link) return null;
   return `/api/reel-download?url=${encodeURIComponent(link)}`;
 }
+
+/* ---------- Which cards are reels ----------
+   The cards table also holds old posts and carousels from the former feed (types Carousel and Post).
+   Carousels now have their own section, so the Reels section shows only video formats.
+   Nothing is deleted: the old cards simply are not listed here. */
+
+const NOT_REEL_TYPE_SLUGS = new Set(["carousel", "post"]);
+const NOT_REEL_TYPE_TITLE = /carousel|карусел|\bposts?\b|пост/i;
+
+export function isReelType(type?: { slug?: string | null; title?: string | null } | null) {
+  if (!type) return true;
+  if (NOT_REEL_TYPE_SLUGS.has((type.slug || "").toLowerCase())) return false;
+  return !NOT_REEL_TYPE_TITLE.test(type.title || "");
+}

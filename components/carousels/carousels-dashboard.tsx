@@ -24,7 +24,6 @@ import {
   deleteCarouselStatusAction,
   moveCarouselStatusAction,
   saveCarouselStatusAction,
-  sendCarouselToFeedAction,
   updateCarouselAction,
   type CarouselPatch
 } from "@/lib/supabase/carousel-actions";
@@ -250,15 +249,6 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
     if (res.ok) {
       setOpenId(null);
       setCarousels((current) => current.filter((item) => item.id !== carousel.id));
-      router.refresh();
-    }
-  };
-
-  const sendToFeed = async (carousel: CarouselRow) => {
-    const res = await sendCarouselToFeedAction(carousel.id);
-    notify({ title: res.ok ? res.message : "Не получилось", description: res.ok ? "Её видно в ленте рилс" : res.message });
-    if (res.ok && res.data) {
-      setCarousels((current) => current.map((item) => (item.id === carousel.id ? { ...item, feed_card_id: res.data!.feed_card_id } : item)));
       router.refresh();
     }
   };
@@ -860,7 +850,7 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
           </div>
         </main>
 
-        <CarouselViewer open={Boolean(openId)} carousel={openCarousel} onClose={closeViewer} onDelete={deleteCarousel} onSendToFeed={sendToFeed} />
+        <CarouselViewer open={Boolean(openId)} carousel={openCarousel} onClose={closeViewer} onDelete={deleteCarousel} />
         {editable ? (
           <>
             <CarouselEditor carousel={editCarousel} onClose={closeEditor} />
