@@ -1,116 +1,142 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { catalogKindLabel } from "@/lib/plan/catalogs";
+import { mergeCatalogValues } from "@/lib/plan/catalogs";
 import { deletePlanMetadataCatalogItemAction, upsertPlanMetadataCatalogItemAction } from "@/lib/supabase/plan-catalog-actions";
 import { PlanMetadataCatalogKind, PlanMetadataCatalogs } from "@/lib/types";
 
+const SECTIONS: Array<{ kind: PlanMetadataCatalogKind; title: string; hint: string; placeholder: string }> = [
+  { kind: "projects", title: "Проекты", hint: "Объекты и серии, к которым относятся ролики", placeholder: "Новый проект" },
+  { kind: "rooms", title: "Комнаты и зоны", hint: "Кухня, спальня, фасад и так далее", placeholder: "Новая комната" }
+];
+
 function CatalogSection({
   kind,
-  values
+  title,
+  hint,
+  placeholder,
+  initial
 }: {
   kind: PlanMetadataCatalogKind;
-  values: string[];
+  title: string;
+  hint: string;
+  placeholder: string;
+  initial: string[];
 }) {
   const toast = useToast();
-  const [selectedValue, setSelectedValue] = useState<string | null>(null);
+  const [values, setValues] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const value = draft.trim();
+    if (!value) return;
+    const previous = editing;
+    const formData = new FormData();
     formData.set("kind", kind);
-    if (selectedValue) {
-      formData.set("previous_value", selectedValue);
-    }
+    formData.set("value", value);
+    if (previous) formData.set("previous_value", previous);
 
     startTransition(async () => {
       const result = await upsertPlanMetadataCatalogItemAction(formData);
-      toast.push({ title: result.ok ? "Saved" : "Error", description: result.message });
-      if (result.ok) setSelectedValue(null);
+      if (!result.ok) {
+        toast.push({ title: "Не сохранилось", description: result.message });
+        return;
+      }
+      setValues((list) => mergeCatalogValues(previous ? list.map((item) => (item === previous ? value : item)) : [...list, value]));
+      setEditing(null);
+      setDraft("");
+      toast.push({ title: previous ? "Переименовали" : "Добавили" });
     });
   }
 
   function remove(value: string) {
+    const formData = new FormData();
+    formData.set("kind", kind);
+    formData.set("value", value);
     startTransition(async () => {
-      const formData = new FormData();
-      formData.set("kind", kind);
-      formData.set("value", value);
       const result = await deletePlanMetadataCatalogItemAction(formData);
-      toast.push({ title: result.ok ? "Removed" : "Error", description: result.message });
-      if (result.ok && selectedValue === value) setSelectedValue(null);
+      if (!result.ok) {
+        toast.push({ title: "Не удалилось", description: result.message });
+        return;
+      }
+      setValues((list) => list.filter((item) => item !== value));
+      if (editing === value) {
+        setEditing(null);
+        setDraft("");
+      }
+      toast.push({ title: "Удалили" });
     });
   }
 
   return (
-    <div className="grid gap-4">
-      <form onSubmit={submit} key={`${kind}-${selectedValue || "new"}`} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-        <Input name="value" placeholder={`Add ${catalogKindLabel(kind)}`} defaultValue={selectedValue || ""} />
-        <Button type="submit" disabled={pending}>
-          {selectedValue ? "Update" : "Add"}
+    <section>
+      <h3 className="text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">{title}</h3>
+      <p className="mt-0.5 text-[13px] text-[var(--ink-faint)]">{hint}</p>
+
+      <form onSubmit={submit} className="mt-3 flex gap-2">
+        <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={editing ? `Новое название для «${editing}»` : placeholder} className="field h-11 rounded-full px-4" />
+        <Button type="submit" size="md" className="h-11 rounded-full px-5" disabled={pending || !draft.trim()}>
+          {editing ? "Сохранить" : "Добавить"}
         </Button>
+        {editing ? (
+          <Button
+            variant="ghost"
+            className="h-11 rounded-full"
+            onClick={() => {
+              setEditing(null);
+              setDraft("");
+            }}
+          >
+            Отмена
+          </Button>
+        ) : null}
       </form>
 
-      <div className="grid gap-3">
+      <div className="mt-3 flex flex-wrap gap-2">
         {values.map((value) => (
-          <Card key={`${kind}-${value}`}>
-            <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
-              <div className="font-medium" style={{ color: "var(--theme-text)" }}>
-                {value}
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setSelectedValue(value)}>
-                  Edit
-                </Button>
-                <Button variant="ghost" onClick={() => remove(value)}>
-                  Delete
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <span key={value} className="chip h-9 gap-1 pr-1.5" data-active={editing === value}>
+            {value}
+            <button
+              type="button"
+              aria-label={`Переименовать «${value}»`}
+              onClick={() => {
+                setEditing(value);
+                setDraft(value);
+              }}
+              className="grid h-6 w-6 place-items-center rounded-full opacity-60 hover:opacity-100"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Удалить «${value}»`}
+              disabled={pending}
+              onClick={() => remove(value)}
+              className="grid h-6 w-6 place-items-center rounded-full opacity-60 hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
         ))}
+        {!values.length ? <span className="text-[13px] text-[var(--ink-faint)]">Пока пусто</span> : null}
       </div>
-    </div>
+    </section>
   );
 }
 
+/** Lists of projects and rooms used in the reel editor and the plan. */
 export function PlanMetadataManager({ catalogs }: { catalogs: PlanMetadataCatalogs }) {
   return (
-    <div className="grid gap-4">
-      <Card>
-        <CardContent className="space-y-4 p-5">
-          <div>
-            <CardTitle>Planning Metadata</CardTitle>
-            <CardDescription className="mt-1">Manage projects and rooms that feed both the card editor and the publishing planner. Content types come from the shared card type system.</CardDescription>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardContent className="space-y-4 p-5">
-            <div>
-              <CardTitle>Projects</CardTitle>
-              <CardDescription className="mt-1">Brands, series and content directions for the plan.</CardDescription>
-            </div>
-            <CatalogSection kind="projects" values={catalogs.projects} />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-4 p-5">
-            <div>
-              <CardTitle>Rooms / Zones</CardTitle>
-              <CardDescription className="mt-1">Spatial or thematic zones used across planned posts.</CardDescription>
-            </div>
-            <CatalogSection kind="rooms" values={catalogs.rooms} />
-          </CardContent>
-        </Card>
-      </div>
+    <div className="grid gap-8">
+      {SECTIONS.map((section) => (
+        <CatalogSection key={section.kind} {...section} initial={catalogs[section.kind]} />
+      ))}
     </div>
   );
 }

@@ -1,0 +1,199 @@
+import { monthWeeks, planDate, plannerDayOrder, plannerWeekOrder } from "@/lib/plan/dates";
+import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
+
+/*
+  Client-side model of the plan. Every slot of the plan is addressed by a string key
+  "account|2026-12|week_2|tuesday|0" where the last part is 0 for the main reel and 1–2 for alternatives.
+  It mirrors plan_weeks + plan_entries one to one (role main ⇔ position 0).
+*/
+
+export type PlanCard = {
+  id: string;
+  title: string;
+  project_key: ProjectKey;
+  thumbnail_url: string | null;
+  link: string;
+  type_title: string | null;
+  project_name: string | null;
+  room_zone: string | null;
+  status_slug: string | null;
+  is_archived: boolean;
+  created_at: string | null;
+};
+
+export type SlotPos = 0 | 1 | 2;
+
+export type SlotRef = {
+  account: ProjectKey;
+  month: string;
+  week: PlannedWeek;
+  day: PlannedDay;
+  pos: SlotPos;
+};
+
+/** slot key → card id */
+export type PlanSlots = Record<string, string>;
+
+export type PlanSnapshot = {
+  slots: PlanSlots;
+  cards: Record<string, PlanCard>;
+  /** Cards that can be put into the plan (not in trash, not hidden), newest first. Empty on the public page. */
+  library: string[];
+};
+
+export const SLOT_POSITIONS: SlotPos[] = [0, 1, 2];
+
+export function slotKey(ref: SlotRef) {
+  return `${ref.account}|${ref.month}|${ref.week}|${ref.day}|${ref.pos}`;
+}
+
+export function parseSlotKey(key: string): SlotRef {
+  const [account, month, week, day, pos] = key.split("|");
+  return { account: account as ProjectKey, month, week: week as PlannedWeek, day: day as PlannedDay, pos: Number(pos) as SlotPos };
+}
+
+export function sameWeek(a: SlotRef, b: SlotRef) {
+  return a.account === b.account && a.month === b.month && a.week === b.week;
+}
+
+export function weekPrefix(account: ProjectKey, month: string, week: PlannedWeek) {
+  return `${account}|${month}|${week}|`;
+}
+
+/** Months (keys, ascending) that have at least one planned reel for the account. */
+export function plannedMonths(slots: PlanSlots, account: ProjectKey) {
+  const months = new Set<string>();
+  for (const key of Object.keys(slots)) {
+    const [slotAccount, month] = key.split("|");
+    if (slotAccount === account) months.add(month);
+  }
+  return Array.from(months).sort();
+}
+
+/** Weeks to show for a month: the calendar weeks plus any extra week that already has entries. */
+export function visibleWeeks(slots: PlanSlots, account: ProjectKey, month: string) {
+  const weeks = new Set(monthWeeks(month));
+  for (const week of plannerWeekOrder) {
+    const prefix = weekPrefix(account, month, week);
+    if (Object.keys(slots).some((key) => key.startsWith(prefix))) weeks.add(week);
+  }
+  return plannerWeekOrder.filter((week) => weeks.has(week));
+}
+
+export function weekFilledCount(slots: PlanSlots, account: ProjectKey, month: string, week: PlannedWeek) {
+  return plannerDayOrder.filter((day) => slots[slotKey({ account, month, week, day, pos: 0 })]).length;
+}
+
+/** Ids of cards used anywhere in the account's plan. */
+export function plannedCardIds(slots: PlanSlots, account: ProjectKey) {
+  const ids = new Set<string>();
+  for (const [key, cardId] of Object.entries(slots)) {
+    if (key.startsWith(`${account}|`)) ids.add(cardId);
+  }
+  return ids;
+}
+
+/**
+ * Put a card into a slot (or empty it with null). A card can be used only once per week,
+ * so if it already sits in another slot of the same week it moves here.
+ */
+export function applySet(slots: PlanSlots, ref: SlotRef, cardId: string | null): PlanSlots {
+  const next = { ...slots };
+  const key = slotKey(ref);
+  if (cardId) {
+    const prefix = weekPrefix(ref.account, ref.month, ref.week);
+    for (const [otherKey, otherCard] of Object.entries(next)) {
+      if (otherKey !== key && otherCard === cardId && otherKey.startsWith(prefix)) delete next[otherKey];
+    }
+    next[key] = cardId;
+  } else {
+    delete next[key];
+  }
+  return next;
+}
+
+/** Move the card of `from` into `to`; whatever was in `to` goes back to `from` (a swap). */
+export function applyMove(slots: PlanSlots, from: SlotRef, to: SlotRef): PlanSlots {
+  const fromKey = slotKey(from);
+  const toKey = slotKey(to);
+  const moving = slots[fromKey];
+  if (!moving || fromKey === toKey) return slots;
+  const other = slots[toKey] || null;
+
+  let next = { ...slots };
+  delete next[fromKey];
+  delete next[toKey];
+  next = applySet(next, to, moving);
+  if (other) next = applySet(next, from, other);
+  return next;
+}
+
+export function applyClearWeek(slots: PlanSlots, account: ProjectKey, month: string, week: PlannedWeek): PlanSlots {
+  const prefix = weekPrefix(account, month, week);
+  return Object.fromEntries(Object.entries(slots).filter(([key]) => !key.startsWith(prefix)));
+}
+
+/** Slots in reading order for a month: week by week, day by day. */
+export function monthSlotOrder(slots: PlanSlots, account: ProjectKey, month: string, pos: SlotPos) {
+  return visibleWeeks(slots, account, month).flatMap((week) => plannerDayOrder.map((day) => ({ account, month, week, day, pos }) satisfies SlotRef));
+}
+
+export function firstEmptySlot(slots: PlanSlots, order: SlotRef[], after?: SlotRef | null) {
+  const start = after ? order.findIndex((ref) => slotKey(ref) === slotKey(after)) + 1 : 0;
+  return order.slice(start).find((ref) => !slots[slotKey(ref)]) || null;
+}
+
+export function slotDate(ref: Pick<SlotRef, "month" | "week" | "day">) {
+  return planDate(ref.month, ref.week, ref.day);
+}
+
+type Relation = { title?: string | null; slug?: string | null } | null | undefined;
+
+function firstRelation(value: unknown): Relation {
+  return (Array.isArray(value) ? value[0] : value) as Relation;
+}
+
+function text(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** A row of `cards` (with joined `type` and `status`) → the small shape the plan needs. */
+export function toPlanCard(row: Record<string, unknown>): PlanCard {
+  return {
+    id: String(row.id || ""),
+    title: text(row.title) || "Без названия",
+    project_key: row.project_key === "mena" ? "mena" : "main",
+    thumbnail_url: text(row.thumbnail_url),
+    link: text(row.link) || "",
+    type_title: text(firstRelation(row.type)?.title),
+    project_name: text(row.project_name),
+    room_zone: text(row.room_zone),
+    status_slug: text(firstRelation(row.status)?.slug),
+    is_archived: Boolean(row.is_archived),
+    created_at: text(row.created_at)
+  };
+}
+
+/** Where the card already sits in the same week as `ref` (other than `ref` itself), if anywhere. */
+export function findInWeek(slots: PlanSlots, ref: SlotRef, cardId: string) {
+  const prefix = weekPrefix(ref.account, ref.month, ref.week);
+  const own = slotKey(ref);
+  const key = Object.keys(slots).find((other) => other !== own && other.startsWith(prefix) && slots[other] === cardId);
+  return key ? parseSlotKey(key) : null;
+}
+
+/** Counts for the stat tiles of a month. */
+export function monthStats(slots: PlanSlots, account: ProjectKey, month: string) {
+  const weeks = visibleWeeks(slots, account, month);
+  let planned = 0;
+  let backups = 0;
+  for (const week of weeks) {
+    for (const day of plannerDayOrder) {
+      if (slots[slotKey({ account, month, week, day, pos: 0 })]) planned += 1;
+      if (slots[slotKey({ account, month, week, day, pos: 1 })]) backups += 1;
+      if (slots[slotKey({ account, month, week, day, pos: 2 })]) backups += 1;
+    }
+  }
+  const total = weeks.length * plannerDayOrder.length;
+  return { planned, total, backups, empty: total - planned };
+}

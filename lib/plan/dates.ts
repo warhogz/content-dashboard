@@ -72,22 +72,6 @@ export function plannedDayDate(monthLabel: string, weekKey: PlannedWeek, dayKey:
   return new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + plannerDayOrder.indexOf(dayKey));
 }
 
-function monthDayEn(date: Date) {
-  return `${date.toLocaleDateString("en-US", { month: "short" })} ${date.getDate()}`;
-}
-
-export function weekRangeLabel(monthLabel: string, weekKey: PlannedWeek) {
-  const start = plannedDayDate(monthLabel, weekKey, "monday");
-  const end = plannedDayDate(monthLabel, weekKey, "thursday");
-  if (!start || !end) return "Monday - Thursday";
-
-  return `${monthDayEn(start)} - ${monthDayEn(end)}`;
-}
-
-export function dayHeading(monthLabel: string, weekKey: PlannedWeek, dayKey: PlannedDay) {
-  const date = plannedDayDate(monthLabel, weekKey, dayKey);
-  return date ? `${dayKey.toUpperCase()} · ${monthDayEn(date)}` : dayKey.toUpperCase();
-}
 export function plannedDayIso(monthLabel: string, weekKey: PlannedWeek, dayKey: PlannedDay) {
   const date = plannedDayDate(monthLabel, weekKey, dayKey);
   if (!date) return null;
@@ -126,4 +110,98 @@ function localTodayIso() {
 export function isPlannedDateActive(value: string | null | undefined) {
   if (!value) return false;
   return value >= localTodayIso();
+}
+
+/* ---------- Month keys ("2026-12") and Russian labels for the plan UI ---------- */
+
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+const MONTHS_RU_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const MONTHS_RU_SHORT = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+export const DAY_RU: Record<PlannedDay, { short: string; long: string }> = {
+  monday: { short: "Пн", long: "Понедельник" },
+  tuesday: { short: "Вт", long: "Вторник" },
+  wednesday: { short: "Ср", long: "Среда" },
+  thursday: { short: "Чт", long: "Четверг" }
+};
+
+function pad(value: number) {
+  return `${value}`.padStart(2, "0");
+}
+
+export function toIsoDate(date: Date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function isValidMonthKey(value: string | null | undefined): value is string {
+  return Boolean(value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value));
+}
+
+export function monthKeyOf(date: Date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+}
+
+/** "2026-12-01" (plan_weeks.month_sort_date) → "2026-12" */
+export function monthKeyFromSortDate(value: string) {
+  return value.slice(0, 7);
+}
+
+/** "2026-12" → "December 2026", the label format stored in plan_weeks.month_label. */
+export function monthKeyToLabel(key: string) {
+  const [year, month] = key.split("-").map(Number);
+  return `${MONTHS_EN[month - 1]} ${year}`;
+}
+
+export function shiftMonthKey(key: string, delta: number) {
+  const [year, month] = key.split("-").map(Number);
+  return monthKeyOf(new Date(year, month - 1 + delta, 1));
+}
+
+/** "2026-12" → "Декабрь 2026" */
+export function monthTitleRu(key: string) {
+  const [year, month] = key.split("-").map(Number);
+  return `${MONTHS_RU[month - 1]} ${year}`;
+}
+
+export function monthNameRu(key: string) {
+  return MONTHS_RU[Number(key.split("-")[1]) - 1];
+}
+
+export function planDate(monthKey: string, week: PlannedWeek, day: PlannedDay) {
+  return plannedDayDate(monthKeyToLabel(monthKey), week, day);
+}
+
+/** Weeks that exist in a month: four, or five when the month has five Mondays. */
+export function monthWeeks(monthKey: string) {
+  const label = monthKeyToLabel(monthKey);
+  return plannerWeekOrder.filter((week) => isPlanWeekInMonth(label, week));
+}
+
+/** "8 дек" */
+export function shortDateRu(date: Date) {
+  return `${date.getDate()} ${MONTHS_RU_SHORT[date.getMonth()]}`;
+}
+
+/** "9 декабря" */
+export function longDateRu(date: Date) {
+  return `${date.getDate()} ${MONTHS_RU_GEN[date.getMonth()]}`;
+}
+
+/** "8–11 дек" or "29 дек – 1 янв" */
+export function weekRangeRu(monthKey: string, week: PlannedWeek) {
+  const start = planDate(monthKey, week, "monday");
+  const end = planDate(monthKey, week, "thursday");
+  if (!start || !end) return "";
+  if (start.getMonth() === end.getMonth()) return `${start.getDate()}–${shortDateRu(end)}`;
+  return `${shortDateRu(start)} – ${shortDateRu(end)}`;
+}
+
+/** The plan week (month + week_N) that contains the given day: week N starts on the N-th Monday of the month. */
+export function planWeekOfDate(isoDate: string): { month: string; week: PlannedWeek } {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const monday = new Date(year, month - 1, day - ((date.getDay() + 6) % 7));
+  const index = Math.floor((monday.getDate() - 1) / 7);
+  return { month: monthKeyOf(monday), week: plannerWeekOrder[Math.min(index, 4)] };
 }

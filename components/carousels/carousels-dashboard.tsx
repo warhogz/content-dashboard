@@ -1,21 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardCopy, Flame, LayoutGrid, Pencil, Plus, Settings2, SlidersHorizontal, Table2 } from "lucide-react";
+import { ClipboardCopy, Flame, LayoutGrid, ListFilter, Plus, Settings2, Table2 } from "lucide-react";
+import { useAccount } from "@/components/account-context";
 import { CarouselStoreContext, type CarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselBoard } from "@/components/carousels/carousel-board";
 import { CarouselCreateDialog, CarouselEditor, CarouselStatusManager } from "@/components/carousels/carousel-editor";
-import { CarouselCover, StatusDot, pillStyle } from "@/components/carousels/carousel-parts";
+import { ATTENTION_COLOR, CarouselCover, StatusDot, URGENT_COLOR } from "@/components/carousels/carousel-parts";
 import { CarouselTable } from "@/components/carousels/carousel-table";
 import { CarouselViewer } from "@/components/carousels/carousel-viewer";
-import { EmptyState } from "@/components/empty-state";
-import { ProjectSegmentedToggle } from "@/components/project-segmented-toggle";
-import { SearchBar } from "@/components/search-bar";
+import { Chip, ChipRow, EmptyNote, PageHead, SearchField, Segmented, StatTile, StatTiles } from "@/components/section-kit";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { CAROUSEL_FLAGS, CAROUSEL_SLUG, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags } from "@/lib/carousels";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
@@ -31,48 +27,10 @@ import {
 } from "@/lib/supabase/carousel-actions";
 import type { CarouselsPageData } from "@/lib/supabase/carousel-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { CarouselFlag, CarouselRow, ProjectKey } from "@/lib/types";
+import { CarouselFlag, CarouselRow } from "@/lib/types";
 
 type ViewMode = "board" | "table";
 const VIEW_KEY = "carousels-view";
-
-const PUBLIC_NAV = [
-  { href: "/", label: "Grid" },
-  { href: "/bloggers", label: "Bloggers" },
-  { href: "/press", label: "Press" },
-  { href: "/carousels", label: "Carousels" },
-  { href: "/plan", label: "Plan" }
-];
-const ADMIN_NAV = [
-  { href: "/admin", label: "Content" },
-  { href: "/admin/bloggers", label: "Bloggers" },
-  { href: "/admin/press", label: "Press" },
-  { href: "/admin/carousels", label: "Carousels" },
-  { href: "/admin/plan", label: "Plan" }
-];
-
-function Nav({ editable }: { editable: boolean }) {
-  const items = editable ? ADMIN_NAV : PUBLIC_NAV;
-  const current = editable ? "/admin/carousels" : "/carousels";
-  return (
-    <div
-      className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border p-1 backdrop-blur-xl"
-      style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface-soft)", boxShadow: "var(--theme-shadow-lift)" }}
-    >
-      {items.map((item) =>
-        item.href === current ? (
-          <span key={item.href} className="rounded-full px-3 py-2 text-sm font-medium sm:px-4" style={pillStyle(true)}>
-            {item.label}
-          </span>
-        ) : (
-          <Link key={item.href} href={item.href} className="rounded-full px-3 py-2 text-sm font-medium transition sm:px-4" style={pillStyle(false)}>
-            {item.label}
-          </Link>
-        )
-      )}
-    </div>
-  );
-}
 
 function applyPatch(carousel: CarouselRow, patch: CarouselPatch): CarouselRow {
   const next = { ...carousel, ...patch } as CarouselRow;
@@ -83,7 +41,9 @@ function applyPatch(carousel: CarouselRow, patch: CarouselPatch): CarouselRow {
 
 export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData; editable: boolean }) {
   const router = useRouter();
-  const toast = useToast();
+  // `push` is stable; the toast object itself changes with every toast and would re-render every card.
+  const { push: notify } = useToast();
+  const { account } = useAccount();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [carousels, setCarousels] = useState(data.carousels);
   const [events, setEvents] = useState(data.events);
@@ -93,7 +53,6 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
   useEffect(() => setCarousels(data.carousels), [data.carousels]);
   useEffect(() => setEvents(data.events), [data.events]);
 
-  const [projectScope, setProjectScope] = useState<ProjectKey>("main");
   const [view, setView] = useState<ViewMode>("board");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -101,13 +60,14 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
   const [projectFilter, setProjectFilter] = useState("");
   const [showPublished, setShowPublished] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [statusesOpen, setStatusesOpen] = useState(false);
   const previewWarned = useRef(false);
+  const hotRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(VIEW_KEY);
@@ -120,9 +80,13 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
 
   /* ---------- Changes ---------- */
 
+  // Read the latest list through a ref so `update` (and the store) stay stable between edits.
+  const carouselsRef = useRef(carousels);
+  carouselsRef.current = carousels;
+
   const update = useCallback(
     async (id: string, patch: CarouselPatch) => {
-      const before = carousels.find((item) => item.id === id);
+      const before = carouselsRef.current.find((item) => item.id === id);
       if (!before) return false;
       setCarousels((current) => current.map((item) => (item.id === id ? applyPatch(item, patch) : item)));
 
@@ -138,7 +102,7 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
       if (data.isPreview) {
         if (!previewWarned.current) {
           previewWarned.current = true;
-          toast.push({ title: "Локальный просмотр", description: "База не подключена, изменения не сохраняются." });
+          notify({ title: "Локальный просмотр", description: "База не подключена, изменения не сохраняются." });
         }
         return true;
       }
@@ -146,21 +110,21 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
       const res = await updateCarouselAction(id, patch);
       if (!res.ok) {
         setCarousels((current) => current.map((item) => (item.id === id ? before : item)));
-        toast.push({ title: "Не сохранилось", description: res.message });
+        notify({ title: "Не сохранилось", description: res.message });
         return false;
       }
       if (res.data) setCarousels((current) => current.map((item) => (item.id === id ? { ...res.data!, flags: normalizeFlags(res.data!.flags) } : item)));
-      if (statusChanged) toast.push({ title: res.message });
+      if (statusChanged) notify({ title: res.message });
       router.refresh();
       return true;
     },
-    [carousels, data.isPreview, router, statusById, toast]
+    [data.isPreview, router, statusById, notify]
   );
 
   const uploadImage = useCallback(
     async (file: File) => {
       if (!supabase) {
-        toast.push({ title: "Загрузка недоступна", description: "База не подключена. Вставь ссылку на файл в Dropbox." });
+        notify({ title: "Загрузка недоступна", description: "База не подключена. Вставь ссылку на файл в Dropbox." });
         return null;
       }
       const optimized = await optimizeImageForUpload(file, { maxDimension: 2000, quality: 0.84 });
@@ -168,12 +132,12 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
       const path = `carousels/${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage.from("thumbnails").upload(path, optimized.file, { upsert: true, contentType: optimized.file.type });
       if (error) {
-        toast.push({ title: "Ошибка загрузки", description: error.message });
+        notify({ title: "Ошибка загрузки", description: error.message });
         return null;
       }
       return supabase.storage.from("thumbnails").getPublicUrl(path).data.publicUrl;
     },
-    [supabase, toast]
+    [supabase, notify]
   );
 
   const store: CarouselStore = useMemo(
@@ -195,8 +159,8 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
   );
 
   const createCarousel = async (input: { number: number; title: string; status_id: string }) => {
-    const res = await createCarouselAction({ ...input, project_key: projectScope });
-    toast.push({ title: res.ok ? res.message : "Не добавилось", description: res.ok ? `${formatCarouselNumber(input.number)} ${input.title}` : res.message });
+    const res = await createCarouselAction({ ...input, project_key: account });
+    notify({ title: res.ok ? res.message : "Не добавилось", description: res.ok ? `${formatCarouselNumber(input.number)} ${input.title}` : res.message });
     if (res.ok && res.data) {
       setCarousels((current) => [...current, { ...res.data!, flags: [] }]);
       router.refresh();
@@ -206,7 +170,7 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
 
   const deleteCarousel = async (carousel: CarouselRow) => {
     const res = await deleteCarouselAction(carousel.id);
-    toast.push({ title: res.ok ? res.message : "Не удалилось", description: res.ok ? undefined : res.message });
+    notify({ title: res.ok ? res.message : "Не удалилось", description: res.ok ? undefined : res.message });
     if (res.ok) {
       setOpenId(null);
       setCarousels((current) => current.filter((item) => item.id !== carousel.id));
@@ -216,7 +180,7 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
 
   const sendToFeed = async (carousel: CarouselRow) => {
     const res = await sendCarouselToFeedAction(carousel.id);
-    toast.push({ title: res.ok ? res.message : "Не получилось", description: res.ok ? "Её видно в ленте Grid" : res.message });
+    notify({ title: res.ok ? res.message : "Не получилось", description: res.ok ? "Её видно в ленте рилс" : res.message });
     if (res.ok && res.data) {
       setCarousels((current) => current.map((item) => (item.id === carousel.id ? { ...item, feed_card_id: res.data!.feed_card_id } : item)));
       router.refresh();
@@ -224,15 +188,15 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
   };
 
   const statusResult = (res: { ok: boolean; message: string }) => {
-    if (!res.ok) toast.push({ title: "Не сохранилось", description: res.message });
-    else if (res.message) toast.push({ title: res.message });
+    if (!res.ok) notify({ title: "Не сохранилось", description: res.message });
+    else if (res.message) notify({ title: res.message });
     if (res.ok) router.refresh();
     return res.ok;
   };
 
   /* ---------- Filtering ---------- */
 
-  const scoped = useMemo(() => carousels.filter((carousel) => carousel.project_key === projectScope), [carousels, projectScope]);
+  const scoped = useMemo(() => carousels.filter((carousel) => carousel.project_key === account), [carousels, account]);
   const active = useMemo(() => scoped.filter((carousel) => !carousel.is_archived), [scoped]);
 
   const projectOptions = useMemo(
@@ -261,7 +225,11 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
     return statuses.filter((status) => showPublished || status.id !== publishedStatus?.id);
   }, [statuses, statusFilter, showPublished, publishedStatus?.id]);
 
-  const counters = useMemo(() => statuses.map((status) => ({ status, count: active.filter((carousel) => carousel.status_id === status.id).length })), [statuses, active]);
+  // Statuses that have carousels come first, empty ones go to the end of the chip row.
+  const counters = useMemo(() => {
+    const list = statuses.map((status) => ({ status, count: active.filter((carousel) => carousel.status_id === status.id).length }));
+    return [...list.filter((item) => item.count), ...list.filter((item) => !item.count)];
+  }, [statuses, active]);
 
   const hot = useMemo(
     () =>
@@ -285,12 +253,12 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
   const copySummary = async () => {
     const text = buildSummary(active, statuses);
     if (!text) {
-      toast.push({ title: "Нечего копировать", description: "Пока нет каруселей в работе." });
+      notify({ title: "Нечего копировать", description: "Пока нет каруселей в работе." });
       return;
     }
     try {
       await navigator.clipboard.writeText(text);
-      toast.push({ title: "Сводка скопирована", description: "Вставь её в Telegram." });
+      notify({ title: "Сводка скопирована", description: "Вставь её в Telegram." });
     } catch {
       window.prompt("Скопируй сводку:", text);
     }
@@ -299,16 +267,23 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
   const nextNumber = useMemo(() => Math.max(0, ...scoped.map((carousel) => carousel.number)) + 1, [scoped]);
   const openCarousel = carousels.find((carousel) => carousel.id === openId) ?? null;
   const editCarousel = carousels.find((carousel) => carousel.id === editId) ?? null;
+  const closeViewer = useCallback(() => setOpenId(null), []);
+  const closeEditor = useCallback(() => setEditId(null), []);
+
+  const inWork = active.filter((carousel) => carousel.status_id !== publishedStatus?.id).length;
+  const readyStatus = statuses.find((status) => status.slug === CAROUSEL_SLUG.ready);
+  const readyCount = readyStatus ? active.filter((carousel) => carousel.status_id === readyStatus.id).length : 0;
+  const extraFilters = Number(Boolean(flagFilter)) + Number(Boolean(projectFilter)) + Number(showPublished) + Number(showArchived);
 
   /* ---------- Render ---------- */
 
   if (data.setupNeeded) {
     return (
-      <main className="page-shell space-y-6 py-6 sm:py-8">
-        <Nav editable={editable} />
-        <EmptyState
+      <main className="page-shell pb-16">
+        <PageHead title="Карусели" />
+        <EmptyNote
           title="Раздел ещё не подключён к базе"
-          description="В Supabase нужно один раз выполнить файл supabase/add-carousels.sql (SQL Editor → вставить → Run). После этого здесь появятся карусели."
+          text="В Supabase нужно один раз выполнить файл supabase/add-carousels.sql (SQL Editor → вставить → Run). После этого здесь появятся карусели."
         />
       </main>
     );
@@ -316,83 +291,86 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
 
   return (
     <CarouselStoreContext.Provider value={store}>
-      <main className="page-shell space-y-6 py-6 sm:space-y-8 sm:py-8">
-        <section
-          className="overflow-hidden rounded-[32px] border p-5 backdrop-blur-2xl sm:p-6 lg:p-8"
-          style={{ borderColor: "var(--theme-border)", background: "var(--theme-hero-bg)", boxShadow: "var(--theme-shadow)" }}
-        >
-          <div className="flex flex-col items-center gap-6 text-center">
-            <div className="label">Карусели{projectScope === "mena" ? " · Mena" : ""}</div>
+      <main className="page-shell pb-16">
+        <PageHead
+          title="Карусели"
+          summary={data.isPreview ? "Просмотр без базы: изменения не сохраняются" : undefined}
+          actions={
+            <>
+              <Segmented
+                className="hidden md:inline-flex"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "board", label: <><LayoutGrid className="h-4 w-4" />Доска</> },
+                  { value: "table", label: <><Table2 className="h-4 w-4" />Таблица</> }
+                ]}
+              />
+              <Button variant="secondary" onClick={copySummary} title="Скопировать короткую сводку для Telegram">
+                <ClipboardCopy className="h-4 w-4" />
+                Сводка
+              </Button>
+              {editable ? (
+                <>
+                  <Button variant="secondary" size="icon" onClick={() => setStatusesOpen(true)} title="Статусы: названия, цвета, порядок" aria-label="Статусы">
+                    <Settings2 className="h-4 w-4" />
+                  </Button>
+                  <Button onClick={() => setCreateOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    Карусель
+                  </Button>
+                </>
+              ) : null}
+            </>
+          }
+        />
 
-            <div className="-mx-5 w-[calc(100%+2.5rem)] overflow-x-auto px-5 pb-1 sm:mx-0 sm:w-full sm:px-0">
-              <div className="flex gap-3 sm:grid sm:grid-cols-4 xl:grid-cols-8">
-                {counters.map(({ status, count }) => {
-                  const selected = statusFilter === status.id;
-                  return (
-                    <button
-                      key={status.id}
-                      type="button"
-                      onClick={() => setStatusFilter(selected ? "" : status.id)}
-                      className={`min-w-[132px] rounded-[26px] border px-4 py-4 text-left backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 sm:order-none sm:min-w-0 ${count || selected ? "" : "order-last"}`}
-                      style={{
-                        borderColor: selected ? status.color : `${status.color}55`,
-                        background: selected ? `color-mix(in srgb, ${status.color} 16%, var(--theme-surface-soft))` : "var(--theme-surface-soft)",
-                        boxShadow: `0 0 0 1px ${status.color}${selected ? "55" : "18"} inset, 0 0 38px ${status.color}${selected ? "40" : "24"}`,
-                        opacity: count || selected ? 1 : 0.6
-                      }}
-                    >
-                      <div className="min-h-[2.4em] text-[11px] uppercase leading-tight tracking-[0.12em]" style={{ color: "var(--theme-text-muted)" }}>
-                        {status.title}
-                      </div>
-                      <div className="mt-3 flex items-end justify-between gap-3">
-                        <div className="text-3xl font-semibold tabular-nums" style={{ color: "var(--theme-text)" }}>
-                          {count}
-                        </div>
-                        <StatusDot color={status.color} size={14} />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </section>
+        <StatTiles>
+          <StatTile tone="green" label="В работе" value={inWork} />
+          {readyStatus ? (
+            <StatTile
+              tone="peach"
+              label="Готовы к публикации"
+              value={readyCount}
+              active={statusFilter === readyStatus.id}
+              onClick={() => setStatusFilter(statusFilter === readyStatus.id ? "" : readyStatus.id)}
+            />
+          ) : null}
+          <StatTile tone="rose" label="Требуют внимания" value={hot.length} onClick={hot.length ? () => hotRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }) : undefined} />
+        </StatTiles>
 
         {hot.length ? (
-          <section
-            className="rounded-[28px] border p-4 backdrop-blur-2xl"
-            style={{ borderColor: "#f9731666", background: "color-mix(in srgb, #f97316 7%, var(--theme-surface))", boxShadow: "0 0 40px #f9731622" }}
-          >
-            <div className="mb-3 flex items-center gap-2">
-              <Flame className="h-4 w-4" style={{ color: "#f97316" }} />
-              <div className="text-sm font-semibold" style={{ color: "var(--theme-text)" }}>
-                Горит
-              </div>
-              <span className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
-                срочные, застрявшие дольше 7 дней и готовые к публикации на этой неделе
+          <section ref={hotRef} className="mb-7 scroll-mt-24">
+            <div className="mb-2.5 flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent-lime,#d4f25a)]">
+                <Flame className="h-3.5 w-3.5 text-[var(--ink)]" />
               </span>
+              <span className="text-[14px] font-bold text-[var(--ink)]">Требуют внимания</span>
+              <span className="text-[13px] font-semibold text-[var(--ink-faint)]">{hot.length}</span>
+              <span className="hidden truncate text-[13px] text-[var(--ink-faint)] md:inline">— срочные, застрявшие дольше 7 дней и готовые к публикации на этой неделе</span>
             </div>
-            <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
               {hot.map(({ carousel, reasons }) => {
                 const status = statusById.get(carousel.status_id);
+                const urgent = reasons.includes("urgent");
                 return (
                   <button
                     key={carousel.id}
                     type="button"
                     onClick={() => setOpenId(carousel.id)}
-                    className="flex min-w-[250px] max-w-[300px] items-center gap-3 rounded-[20px] border p-2 text-left transition hover:-translate-y-0.5"
-                    style={{ borderColor: reasons.includes("urgent") ? "#ef444488" : "var(--theme-border)", background: "var(--theme-surface)" }}
+                    className="flex w-[264px] shrink-0 items-center gap-3 rounded-[22px] bg-white p-2 text-left shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_20px_rgba(16,24,40,.05)] transition hover:-translate-y-px"
+                    style={{ outline: urgent ? `2px solid ${URGENT_COLOR}` : undefined, outlineOffset: -2 }}
                   >
-                    <CarouselCover key={carousel.cover_url || "none"} src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-12 shrink-0" rounded="rounded-xl" small />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium" style={{ color: "var(--theme-text)" }}>
+                    <CarouselCover src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-11 shrink-0 rounded-[12px]" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] font-bold text-[var(--ink)]">
                         <span className="tabular-nums">{formatCarouselNumber(carousel.number)}</span> {carousel.title}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs" style={{ color: "var(--theme-text-muted)" }}>
+                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] text-[var(--ink-soft)]">
                         {status ? <StatusDot color={status.color} size={6} /> : null}
                         {status?.title}
                       </div>
-                      <div className="mt-0.5 truncate text-xs font-medium" style={{ color: reasons.includes("urgent") ? "#ef4444" : "#f97316" }}>
+                      <div className="mt-0.5 truncate text-[12px] font-semibold" style={{ color: urgent ? URGENT_COLOR : ATTENTION_COLOR }}>
                         {reasons.map((reason) => hotReasonLabel(reason, carousel, now)).join(" · ")}
                       </div>
                     </div>
@@ -403,150 +381,105 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
           </section>
         ) : null}
 
-        <div
-          className="space-y-4 rounded-[30px] border p-4 backdrop-blur-2xl"
-          style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface)", boxShadow: "var(--theme-shadow)" }}
-        >
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="label hidden sm:block">Навигация</div>
-              <ProjectSegmentedToggle
-                value={projectScope}
-                onChange={setProjectScope}
-                options={[
-                  { value: "main", label: "LA" },
-                  { value: "mena", label: "Mena" }
-                ]}
-              />
-              <Nav editable={editable} />
-            </div>
+        <div className="mb-6 space-y-3">
+          <div className="flex items-center gap-2">
+            <SearchField className="min-w-0 flex-1 md:max-w-[360px]" value={search} onChange={setSearch} placeholder="Номер или название" />
+            <button type="button" className="chip h-11 shrink-0" data-active={moreOpen} aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}>
+              <ListFilter className="h-4 w-4" />
+              <span className="hidden sm:inline">Фильтры</span>
+              {extraFilters ? <span className="chip-count">{extraFilters}</span> : null}
+            </button>
+            {filtersActive ? (
+              <button type="button" onClick={resetFilters} className="hidden h-11 shrink-0 px-2 text-[14px] font-semibold text-[var(--ink-soft)] underline-offset-4 hover:text-[var(--ink)] hover:underline sm:block">
+                Сбросить
+              </button>
+            ) : null}
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                className="inline-flex items-center gap-1 rounded-full border p-1"
-                style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface-soft)", boxShadow: "var(--theme-shadow-lift)" }}
-              >
-                {[
-                  { value: "board" as const, label: "Доска", icon: LayoutGrid },
-                  { value: "table" as const, label: "Таблица", icon: Table2 }
-                ].map((item) => (
-                  <button key={item.value} type="button" onClick={() => setView(item.value)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition" style={pillStyle(view === item.value)}>
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
-                  </button>
+          <ChipRow>
+            <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>
+              Все
+            </Chip>
+            {counters.map(({ status, count }) => (
+              <Chip key={status.id} active={statusFilter === status.id} onClick={() => setStatusFilter(statusFilter === status.id ? "" : status.id)} dot={status.color} count={count} muted={!count}>
+                {status.title}
+              </Chip>
+            ))}
+          </ChipRow>
+
+          {moreOpen ? (
+            <div className="space-y-4 rounded-[24px] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,.04),0_8px_24px_rgba(16,24,40,.05)] sm:p-5">
+              <FilterGroup label="Отметки">
+                <Chip active={!flagFilter} onClick={() => setFlagFilter("")}>
+                  Все
+                </Chip>
+                <Chip active={flagFilter === "any"} onClick={() => setFlagFilter(flagFilter === "any" ? "" : "any")}>
+                  С любой отметкой
+                </Chip>
+                {CAROUSEL_FLAGS.map((flag) => (
+                  <Chip key={flag.value} active={flagFilter === flag.value} dot={flag.color} onClick={() => setFlagFilter(flagFilter === flag.value ? "" : (flag.value as CarouselFlag))}>
+                    {flag.label}
+                  </Chip>
                 ))}
-              </div>
-              <Button variant="outline" onClick={copySummary} title="Скопировать короткую сводку для Telegram">
-                <ClipboardCopy className="h-4 w-4" />
-                Сводка
-              </Button>
-              {editable ? (
-                <>
-                  <Button variant="outline" onClick={() => setStatusesOpen(true)} title="Переименовать, добавить или переставить статусы">
-                    <Settings2 className="h-4 w-4" />
-                    Статусы
-                  </Button>
-                  <Button onClick={() => setCreateOpen(true)}>
-                    <Plus className="h-4 w-4" />
-                    Карусель
-                  </Button>
-                </>
-              ) : (
-                <Link
-                  href="/admin/carousels"
-                  className="inline-flex h-10 items-center gap-2 rounded-2xl border px-4 text-sm font-medium transition hover:bg-[var(--theme-surface-strong)]"
-                  style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface)", color: "var(--theme-text)" }}
-                >
-                  <Pencil className="h-4 w-4" />
-                  Править
-                </Link>
-              )}
+              </FilterGroup>
+              {projectOptions.length ? (
+                <FilterGroup label="Проект">
+                  <Chip active={!projectFilter} onClick={() => setProjectFilter("")}>
+                    Все
+                  </Chip>
+                  {projectOptions.map((project) => (
+                    <Chip key={project} active={projectFilter === project} onClick={() => setProjectFilter(projectFilter === project ? "" : project)}>
+                      {project}
+                    </Chip>
+                  ))}
+                </FilterGroup>
+              ) : null}
+              <FilterGroup label="Показать ещё">
+                <Chip active={showPublished} onClick={() => setShowPublished((value) => !value)}>
+                  Опубликованные
+                </Chip>
+                <Chip active={showArchived} onClick={() => setShowArchived((value) => !value)}>
+                  Архив
+                </Chip>
+              </FilterGroup>
             </div>
-          </div>
+          ) : null}
 
-          <div className="flex gap-2 md:hidden">
-            <div className="min-w-0 flex-1">
-              <SearchBar value={search} onChange={setSearch} placeholder="Номер или название" />
-            </div>
-            <Button variant="outline" className="h-11" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen}>
-              <SlidersHorizontal className="h-4 w-4" />
-              {filtersActive ? "Фильтры •" : "Фильтры"}
-            </Button>
-          </div>
-
-          <div className={`${filtersOpen ? "grid" : "hidden"} gap-3 md:grid md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,0.8fr))_auto]`}>
-            <div className="hidden md:block">
-              <SearchBar value={search} onChange={setSearch} placeholder="Номер или название" />
-            </div>
-            <Select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="">Все статусы</option>
-              {statuses.map((status) => (
-                <option key={status.id} value={status.id}>
-                  {status.title}
-                </option>
-              ))}
-            </Select>
-            <Select value={flagFilter} onChange={(event) => setFlagFilter(event.target.value as CarouselFlag | "any" | "")}>
-              <option value="">Все отметки</option>
-              <option value="any">С любой отметкой</option>
-              {CAROUSEL_FLAGS.map((flag) => (
-                <option key={flag.value} value={flag.value}>
-                  {flag.label}
-                </option>
-              ))}
-            </Select>
-            <Select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
-              <option value="">Все проекты</option>
-              {projectOptions.map((project) => (
-                <option key={project} value={project}>
-                  {project}
-                </option>
-              ))}
-            </Select>
-            <Button variant="outline" onClick={resetFilters} disabled={!filtersActive}>
-              Сбросить
-            </Button>
-          </div>
-
-          <div className="flex flex-wrap gap-4 px-1 text-sm" style={{ color: "var(--theme-text)" }}>
-            <label className={`${filtersOpen ? "inline-flex" : "hidden"} cursor-pointer items-center gap-2 md:inline-flex`}>
-              <Checkbox checked={showPublished} onChange={(event) => setShowPublished(event.target.checked)} />
-              Показать опубликованные
-            </label>
-            <label className={`${filtersOpen ? "inline-flex" : "hidden"} cursor-pointer items-center gap-2 md:inline-flex`}>
-              <Checkbox checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
-              Показать архив
-            </label>
-            <span style={{ color: "var(--theme-text-muted)" }}>
+          {filtersActive ? (
+            <div className="flex items-center gap-3 text-[13px] text-[var(--ink-faint)]">
               Показано {filtered.length} из {scoped.length}
-            </span>
-          </div>
+              <button type="button" onClick={resetFilters} className="font-semibold text-[var(--ink-soft)] underline underline-offset-4 sm:hidden">
+                Сбросить
+              </button>
+            </div>
+          ) : null}
         </div>
-
-        {data.isPreview ? (
-          <div className="rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface-soft)", color: "var(--theme-text-muted)" }}>
-            Локальный просмотр без базы: показаны стартовые карусели, изменения не сохраняются.
-          </div>
-        ) : null}
 
         {filtered.length ? (
           view === "board" ? (
             <CarouselBoard carousels={filtered} statuses={boardStatuses} />
           ) : (
-            <CarouselTable carousels={filtered} />
+            <>
+              <div className="hidden md:block">
+                <CarouselTable carousels={filtered} />
+              </div>
+              <div className="md:hidden">
+                <CarouselBoard carousels={filtered} statuses={boardStatuses} desktop={false} />
+              </div>
+            </>
           )
         ) : (
-          <EmptyState
+          <EmptyNote
             title={scoped.length ? "Ничего не нашлось" : "Пока нет каруселей"}
-            description={scoped.length ? "Попробуй другой фильтр или нажми «Сбросить»." : editable ? "Нажми «+ Карусель», чтобы добавить первую." : "Карусели добавляются в режиме правки."}
+            text={scoped.length ? "Попробуй другой фильтр или нажми «Сбросить»." : editable ? "Нажми «Карусель», чтобы добавить первую." : "Карусели добавляются в режиме правки."}
           />
         )}
       </main>
 
-      <CarouselViewer carousel={openCarousel} onClose={() => setOpenId(null)} onDelete={deleteCarousel} onSendToFeed={sendToFeed} />
+      <CarouselViewer carousel={openCarousel} onClose={closeViewer} onDelete={deleteCarousel} onSendToFeed={sendToFeed} />
       {editable ? (
         <>
-          <CarouselEditor carousel={editCarousel} onClose={() => setEditId(null)} />
+          <CarouselEditor carousel={editCarousel} onClose={closeEditor} />
           <CarouselCreateDialog open={createOpen} onOpenChange={setCreateOpen} nextNumber={nextNumber} onCreate={createCarousel} />
           <CarouselStatusManager
             open={statusesOpen}
@@ -559,5 +492,14 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
         </>
       ) : null}
     </CarouselStoreContext.Provider>
+  );
+}
+
+function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <div className="eyebrow">{label}</div>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
   );
 }

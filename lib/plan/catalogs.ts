@@ -1,5 +1,5 @@
 import { PLAN_CATEGORY_PRESETS, PLAN_PROJECT_PRESETS, PLAN_ROOM_PRESETS } from "@/lib/plan/config";
-import { PlanMetadataCatalogKind, PlanMetadataCatalogs } from "@/lib/types";
+import { PlanMetadataCatalogs } from "@/lib/types";
 
 export const DEFAULT_PLAN_METADATA_CATALOGS: PlanMetadataCatalogs = {
   projects: [...PLAN_PROJECT_PRESETS],
@@ -45,15 +45,4 @@ export function normalizePlanMetadataCatalogs(value: unknown, fallback = DEFAULT
 
 export function mergeCatalogValues(...sources: Array<readonly string[] | string[] | null | undefined>) {
   return normalizeStringArray(sources.flatMap((source) => (source ? [...source] : [])));
-}
-
-export function catalogKindLabel(kind: PlanMetadataCatalogKind) {
-  switch (kind) {
-    case "projects":
-      return "Project";
-    case "rooms":
-      return "Room / Zone";
-    case "categories":
-      return "Content Category";
-  }
 }

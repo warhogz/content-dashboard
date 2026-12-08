@@ -30,14 +30,25 @@ export function audienceTotals(outlets: MediaOutletRow[]) {
     .sort((a, b) => b.total - a.total);
 }
 
+// Calm status tones for small dots and tags. Shared by Press and Bloggers.
 export const mediaStatusColorMap: Record<BloggerStatusColor, string> = {
-  gray: "#94a3b8",
-  blue: "#3b82f6",
-  green: "#22c55e",
-  yellow: "#eab308",
-  orange: "#f97316",
-  red: "#ef4444",
-  purple: "#a855f7"
+  gray: "#8b8c8e",
+  blue: "#4f6a86",
+  green: "#3e7a55",
+  yellow: "#b8902c",
+  orange: "#b4683a",
+  red: "#a83a3a",
+  purple: "#7a5a8e"
+};
+
+export const statusColorLabels: Record<BloggerStatusColor, string> = {
+  gray: "Серый",
+  blue: "Синий",
+  green: "Зелёный",
+  yellow: "Жёлтый",
+  orange: "Оранжевый",
+  red: "Красный",
+  purple: "Фиолетовый"
 };
 
 export const mediaStatusPresets: Array<{ label: string; color: BloggerStatusColor }> = [
@@ -92,9 +103,9 @@ export function getOfferDeadline(offerUntil: string | null) {
 }
 
 export const deadlineToneColor = {
-  expired: "#ef4444",
-  urgent: "#f97316",
-  normal: "#22c55e"
+  expired: "#a83a3a",
+  urgent: "#b4683a",
+  normal: "#3e7a55"
 } as const;
 
 export function isOfferActive(outlet: MediaOutletRow) {

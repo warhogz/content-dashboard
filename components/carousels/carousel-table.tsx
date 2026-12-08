@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselStatusSelect } from "@/components/carousels/carousel-card";
-import { CarouselCover, CarouselStatusBadge, FlagChip, attentionStyle } from "@/components/carousels/carousel-parts";
+import { ATTENTION_COLOR, CarouselCover, CarouselStatusBadge, FlagChip, attentionColor } from "@/components/carousels/carousel-parts";
 import { CAROUSEL_LINKS, daysInStatus, formatCarouselNumber, formatShortDate } from "@/lib/carousels";
 import { CarouselRow } from "@/lib/types";
 
@@ -52,15 +52,17 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
 
   const toggleSort = (key: SortKey) => setSort((current) => (current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
 
+  const cell = "border-b border-[var(--hair-soft)] px-3 py-2.5 align-middle";
+
   return (
-    <div className="overflow-x-auto rounded-[28px] border" style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface)", boxShadow: "var(--theme-shadow-lift)" }}>
-      <table className="w-full min-w-[980px] border-collapse text-sm">
+    <div className="overflow-x-auto rounded-[28px] bg-white shadow-[0_1px_2px_rgba(16,24,40,.04),0_8px_24px_rgba(16,24,40,.05)]">
+      <table className="w-full min-w-[980px] border-collapse text-[14px]">
         <thead>
-          <tr style={{ color: "var(--theme-text-muted)" }}>
+          <tr>
             {COLUMNS.map((column, index) => (
-              <th key={index} className={`border-b px-3 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] ${column.className || ""}`} style={{ borderColor: "var(--theme-border)" }}>
+              <th key={index} className={`eyebrow border-b border-[var(--hair)] px-3 py-3 text-left font-semibold ${column.className || ""}`}>
                 {column.key ? (
-                  <button type="button" className="inline-flex items-center gap-1 uppercase transition hover:text-[var(--theme-text)]" onClick={() => toggleSort(column.key as SortKey)}>
+                  <button type="button" className="inline-flex items-center gap-1 transition hover:text-[var(--ink)]" onClick={() => toggleSort(column.key as SortKey)}>
                     {column.label}
                     {sort.key === column.key ? sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" /> : null}
                   </button>
@@ -74,50 +76,38 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
         <tbody>
           {rows.map((carousel) => {
             const days = daysInStatus(carousel, store.now);
-            const highlight = carousel.flags.length ? attentionStyle(carousel.flags).borderColor : undefined;
+            const attention = attentionColor(carousel.flags);
             return (
               <tr
                 key={carousel.id}
-                className="cursor-pointer transition hover:bg-[var(--theme-surface-soft)]"
-                style={{ boxShadow: highlight ? `inset 3px 0 0 ${highlight}` : undefined, opacity: carousel.is_archived || carousel.is_hidden ? 0.6 : 1 }}
+                className="cursor-pointer transition-colors hover:bg-[rgba(16,24,40,.025)]"
+                style={{ boxShadow: attention ? `inset 3px 0 0 ${attention}` : undefined, opacity: carousel.is_archived || carousel.is_hidden ? 0.6 : 1 }}
                 onClick={() => store.open(carousel)}
               >
-                <td className="border-b px-3 py-2" style={{ borderColor: "var(--theme-border-soft)" }}>
-                  <CarouselCover key={carousel.cover_url || "none"} src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-10" rounded="rounded-lg" small />
+                <td className={cell}>
+                  <CarouselCover src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-10 rounded-[10px]" />
                 </td>
-                <td className="border-b px-3 py-2 text-base font-semibold tabular-nums" style={{ borderColor: "var(--theme-border-soft)", color: "var(--theme-text)" }}>
-                  {formatCarouselNumber(carousel.number)}
+                <td className={`${cell} text-[16px] font-bold tracking-[-0.03em] tabular-nums text-[var(--ink)]`}>{formatCarouselNumber(carousel.number)}</td>
+                <td className={cell}>
+                  <div className="font-bold text-[var(--ink)]">{carousel.title}</div>
+                  {carousel.project ? <div className="text-[12px] text-[var(--ink-soft)]">{carousel.project}</div> : null}
                 </td>
-                <td className="border-b px-3 py-2" style={{ borderColor: "var(--theme-border-soft)" }}>
-                  <div className="font-medium" style={{ color: "var(--theme-text)" }}>
-                    {carousel.title}
-                  </div>
-                  {carousel.project ? (
-                    <div className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
-                      {carousel.project}
-                    </div>
-                  ) : null}
-                </td>
-                <td className="border-b px-3 py-2" style={{ borderColor: "var(--theme-border-soft)" }}>
-                  {store.editable ? <CarouselStatusSelect carousel={carousel} /> : <CarouselStatusBadge status={store.statusById.get(carousel.status_id)} />}
-                </td>
-                <td className="border-b px-3 py-2" style={{ borderColor: "var(--theme-border-soft)" }}>
+                <td className={cell}>{store.editable ? <CarouselStatusSelect carousel={carousel} /> : <CarouselStatusBadge status={store.statusById.get(carousel.status_id)} />}</td>
+                <td className={cell}>
                   <div className="flex max-w-[260px] flex-wrap gap-1">
                     {carousel.flags.map((flag) => (
                       <FlagChip key={flag} flag={flag} />
                     ))}
                   </div>
                 </td>
-                <td className="border-b px-3 py-2 text-right tabular-nums" style={{ borderColor: "var(--theme-border-soft)", color: days > 7 ? "#f97316" : "var(--theme-text-muted)" }}>
+                <td className={`${cell} text-right tabular-nums`} style={{ color: days > 7 ? ATTENTION_COLOR : "var(--ink-faint)" }}>
                   {days}
                 </td>
-                <td className="border-b px-3 py-2 whitespace-nowrap" style={{ borderColor: "var(--theme-border-soft)", color: "var(--theme-text-muted)" }}>
-                  {formatShortDate(carousel.created_on)}
-                </td>
-                <td className="border-b px-3 py-2 whitespace-nowrap" style={{ borderColor: "var(--theme-border-soft)", color: "var(--theme-text-muted)" }}>
+                <td className={`${cell} whitespace-nowrap text-[var(--ink-soft)]`}>{formatShortDate(carousel.created_on)}</td>
+                <td className={`${cell} whitespace-nowrap text-[var(--ink-soft)]`}>
                   {carousel.published_at ? `вышла ${formatShortDate(carousel.published_at)}` : formatShortDate(carousel.publish_on) || "—"}
                 </td>
-                <td className="border-b px-3 py-2" style={{ borderColor: "var(--theme-border-soft)" }}>
+                <td className={cell}>
                   <div className="flex gap-1.5" onClick={(event) => event.stopPropagation()}>
                     {CAROUSEL_LINKS.filter((link) => carousel[link.key]).map((link) => (
                       <a
@@ -126,11 +116,10 @@ export function CarouselTable({ carousels }: { carousels: CarouselRow[] }) {
                         target="_blank"
                         rel="noreferrer"
                         title={link.label}
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition hover:bg-[var(--theme-surface-strong)]"
-                        style={{ borderColor: "var(--theme-border)", color: "var(--theme-text)" }}
+                        className="inline-flex h-7 items-center gap-1 rounded-full bg-[rgba(16,24,40,.05)] px-2.5 text-[12px] font-semibold text-[var(--ink)] transition hover:border-[var(--hair-strong)]"
                       >
                         {link.short}
-                        <ExternalLink className="h-3 w-3 opacity-60" />
+                        <ExternalLink className="h-3 w-3 opacity-50" />
                       </a>
                     ))}
                   </div>

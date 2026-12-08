@@ -17,11 +17,10 @@ import {
   type DragEndEvent,
   type DragStartEvent
 } from "@dnd-kit/core";
-import { CalendarDays, Clock3 } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
-import { CarouselCard, CarouselStatusSelect, DragHandle } from "@/components/carousels/carousel-card";
-import { CarouselCover, CarouselStatusBadge, FlagChip, StatusDot, attentionStyle } from "@/components/carousels/carousel-parts";
-import { daysInStatus, formatCarouselNumber, formatShortDate, slidesLabel } from "@/lib/carousels";
+import { CarouselCard, CarouselMeta, CarouselStatusSelect, DragHandle } from "@/components/carousels/carousel-card";
+import { CarouselCover, CarouselStatusBadge, FlagChip, StatusDot, attentionColor } from "@/components/carousels/carousel-parts";
+import { formatCarouselNumber } from "@/lib/carousels";
 import { CarouselRow, CarouselStatusRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -47,42 +46,29 @@ function Column({ status, items }: { status: CarouselStatusRow; items: CarouselR
   return (
     <section
       ref={setNodeRef}
-      className={cn(
-        "flex flex-col gap-3 rounded-[28px] border p-3 transition duration-200",
-        // Empty columns stay narrow; columns with cards share the rest and lay cards out in several rows.
-        items.length ? "min-w-[264px]" : "w-[264px] shrink-0",
-        isOver ? "scale-[1.01]" : ""
-      )}
+      className={cn("flex flex-col gap-3 rounded-[28px] border p-2.5 transition-colors duration-150", items.length ? "min-w-[248px]" : "w-[248px] shrink-0")}
       style={{
-        borderColor: isOver ? `${status.color}99` : "var(--theme-border)",
-        background: isOver ? `color-mix(in srgb, ${status.color} 10%, var(--theme-surface-soft))` : "var(--theme-surface-soft)",
-        boxShadow: isOver ? `0 0 36px ${status.color}33` : "none",
-        flex: items.length ? `${Math.min(items.length, 4)} 1 0` : undefined
+        // Columns with cards share the width and lay cards out in several rows.
+        flex: items.length ? `${Math.min(items.length, 4)} 1 0` : undefined,
+        borderColor: isOver ? status.color : "transparent",
+        background: isOver ? `color-mix(in srgb, ${status.color} 8%, white)` : "rgba(16,24,40,.035)"
       }}
     >
-      <header className="flex items-center justify-between gap-2 px-1 pt-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <StatusDot color={status.color} size={10} />
-          <h3 className="truncate text-sm font-semibold" style={{ color: "var(--theme-text)" }}>
-            {status.title}
-          </h3>
-        </div>
-        <span className="rounded-full px-2 py-0.5 text-xs font-medium tabular-nums" style={{ background: "var(--theme-surface-strong)", color: "var(--theme-text-muted)" }}>
-          {items.length}
-        </span>
+      <header className="flex items-center gap-2 px-2 pt-1.5">
+        <StatusDot color={status.color} size={8} />
+        <h3 className="min-w-0 truncate text-[14px] font-bold text-[var(--ink)]">{status.title}</h3>
+        <span className="ml-auto flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-2 text-[12px] font-bold tabular-nums text-[var(--ink)]">{items.length}</span>
       </header>
 
       {items.length ? (
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(216px, 1fr))" }}>
+        <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(208px, 1fr))" }}>
           {items.map((carousel) => (store.editable ? <DraggableCard key={carousel.id} carousel={carousel} /> : <CarouselCard key={carousel.id} carousel={carousel} />))}
         </div>
-      ) : null}
-
-      {!items.length ? (
-        <div className="rounded-[22px] border border-dashed px-3 py-8 text-center text-xs" style={{ borderColor: "var(--theme-border)", color: "var(--theme-text-muted)" }}>
+      ) : (
+        <div className="rounded-[20px] border border-dashed border-[var(--hair-strong)] px-3 py-8 text-center text-[13px] text-[var(--ink-faint)]">
           {store.editable ? "Перетащи сюда карточку" : "Пусто"}
         </div>
-      ) : null}
+      )}
     </section>
   );
 }
@@ -93,18 +79,14 @@ function EmptyStatusDrop({ status }: { status: CarouselStatusRow }) {
   return (
     <div
       ref={setNodeRef}
-      className={cn("inline-flex items-center gap-2 rounded-full border border-dashed px-3 py-2 text-sm transition duration-200", isOver ? "scale-105" : "")}
+      className="inline-flex h-9 items-center gap-2 rounded-full border border-dashed px-3.5 text-[13px] font-semibold text-[var(--ink-soft)] transition-colors"
       style={{
-        borderColor: isOver ? status.color : "var(--theme-border)",
-        background: isOver ? `color-mix(in srgb, ${status.color} 16%, var(--theme-surface-soft))` : "var(--theme-surface-soft)",
-        color: "var(--theme-text)"
+        borderColor: isOver ? status.color : "var(--hair-strong)",
+        background: isOver ? `color-mix(in srgb, ${status.color} 10%, white)` : "transparent"
       }}
     >
       <StatusDot color={status.color} />
       {status.title}
-      <span className="tabular-nums" style={{ color: "var(--theme-text-muted)" }}>
-        0
-      </span>
     </div>
   );
 }
@@ -113,39 +95,23 @@ function EmptyStatusDrop({ status }: { status: CarouselStatusRow }) {
 function MobileRow({ carousel }: { carousel: CarouselRow }) {
   const store = useCarouselStore();
   const status = store.statusById.get(carousel.status_id);
-  const slides = slidesLabel(carousel);
+  const attention = attentionColor(carousel.flags);
 
   return (
     <article
-      className="flex gap-3 rounded-[22px] border p-2.5"
-      style={{ background: "var(--theme-surface)", ...attentionStyle(carousel.flags) }}
+      className="flex gap-3 rounded-[22px] bg-white p-2 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_20px_rgba(16,24,40,.05)] active:scale-[.99]"
+      style={{ outline: attention ? `2px solid ${attention}` : undefined, outlineOffset: -2, opacity: carousel.is_archived || carousel.is_hidden ? 0.6 : 1 }}
       onClick={() => store.open(carousel)}
     >
-      <CarouselCover key={carousel.cover_url || "none"} src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-[72px] shrink-0" rounded="rounded-[16px]" small />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <CarouselCover src={carousel.cover_url} alt={carousel.title} className="aspect-[4/5] w-[76px] shrink-0 rounded-[16px]" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5 pr-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-xl font-semibold tabular-nums leading-none" style={{ color: "var(--theme-text)" }}>
-            {formatCarouselNumber(carousel.number)}
-          </span>
-          <span className="truncate text-sm font-medium" style={{ color: "var(--theme-text)" }}>
-            {carousel.title}
-          </span>
+          <span className="text-[19px] font-bold leading-none tracking-[-0.04em] tabular-nums text-[var(--ink)]">{formatCarouselNumber(carousel.number)}</span>
+          <span className="truncate text-[14px] font-bold text-[var(--ink)]">{carousel.title}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs" style={{ color: "var(--theme-text-muted)" }}>
-          {carousel.project ? <span className="truncate">{carousel.project}</span> : null}
-          {slides ? <span>{slides}</span> : null}
-          {carousel.publish_on ? (
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays className="h-3 w-3" />
-              {formatShortDate(carousel.publish_on)}
-            </span>
-          ) : null}
-          <span className="inline-flex items-center gap-1">
-            <Clock3 className="h-3 w-3" />
-            {daysInStatus(carousel, store.now)} дн.
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        {carousel.project ? <div className="-mt-0.5 truncate text-[12px] text-[var(--ink-soft)]">{carousel.project}</div> : null}
+        <CarouselMeta carousel={carousel} />
+        <div className="mt-auto flex flex-wrap items-center gap-1.5">
           {store.editable ? <CarouselStatusSelect carousel={carousel} /> : <CarouselStatusBadge status={status} />}
           {carousel.flags.map((flag) => (
             <FlagChip key={flag} flag={flag} />
@@ -156,7 +122,8 @@ function MobileRow({ carousel }: { carousel: CarouselRow }) {
   );
 }
 
-export function CarouselBoard({ carousels, statuses }: { carousels: CarouselRow[]; statuses: CarouselStatusRow[] }) {
+// `desktop={false}` renders only the phone list (used under the table view on phones).
+export function CarouselBoard({ carousels, statuses, desktop = true }: { carousels: CarouselRow[]; statuses: CarouselStatusRow[]; desktop?: boolean }) {
   const store = useCarouselStore();
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(
@@ -185,13 +152,12 @@ export function CarouselBoard({ carousels, statuses }: { carousels: CarouselRow[
 
   return (
     <>
+      {desktop ? (
       <div className="hidden md:block">
         <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
           {store.editable && grouped.some(({ items }) => !items.length) ? (
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <span className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
-                Пустые статусы, можно перетащить сюда:
-              </span>
+              <span className="mr-1 text-[13px] text-[var(--ink-faint)]">Пустые статусы — можно перетащить сюда:</span>
               {grouped
                 .filter(({ items }) => !items.length)
                 .map(({ status }) => (
@@ -199,8 +165,8 @@ export function CarouselBoard({ carousels, statuses }: { carousels: CarouselRow[
                 ))}
             </div>
           ) : null}
-          <div className="-mx-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-            <div className="flex items-start gap-4">
+          <div className="-mx-6 overflow-x-auto px-6 pb-4 lg:-mx-10 lg:px-10">
+            <div className="flex items-start gap-3">
               {grouped
                 .filter(({ items }) => items.length || grouped.every((group) => !group.items.length))
                 .map(({ status, items }) => (
@@ -208,23 +174,26 @@ export function CarouselBoard({ carousels, statuses }: { carousels: CarouselRow[
                 ))}
             </div>
           </div>
-          <DragOverlay dropAnimation={null}>{active ? <div className="w-[248px]"><CarouselCard carousel={active} dragging /></div> : null}</DragOverlay>
+          <DragOverlay dropAnimation={null}>
+            {active ? (
+              <div className="w-[232px]">
+                <CarouselCard carousel={active} dragging />
+              </div>
+            ) : null}
+          </DragOverlay>
         </DndContext>
       </div>
+      ) : null}
 
-      <div className="space-y-6 md:hidden">
+      <div className="space-y-7 md:hidden">
         {grouped
           .filter(({ items }) => items.length)
           .map(({ status, items }) => (
-            <section key={status.id} className="space-y-2.5">
-              <header className="flex items-center gap-2 px-1">
-                <StatusDot color={status.color} size={10} />
-                <h3 className="text-sm font-semibold" style={{ color: "var(--theme-text)" }}>
-                  {status.title}
-                </h3>
-                <span className="text-xs tabular-nums" style={{ color: "var(--theme-text-muted)" }}>
-                  {items.length}
-                </span>
+            <section key={status.id} className="space-y-2">
+              <header className="flex items-center gap-2 px-0.5 pb-0.5">
+                <StatusDot color={status.color} size={8} />
+                <h3 className="text-[15px] font-bold text-[var(--ink)]">{status.title}</h3>
+                <span className="text-[13px] font-semibold tabular-nums text-[var(--ink-faint)]">{items.length}</span>
               </header>
               {items.map((carousel) => (
                 <MobileRow key={carousel.id} carousel={carousel} />

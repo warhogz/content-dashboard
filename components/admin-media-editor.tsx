@@ -1,16 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
+import { Check, Sparkles, Upload } from "lucide-react";
 import { MediaOutletCard } from "@/components/media-outlet-card";
-import { Dialog } from "@/components/ui/dialog";
+import { Chip, Field, FormBlock, Sheet } from "@/components/section-kit";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
-import { mediaAudienceTypes, mediaStatusColorMap, mediaStatusPresets, parseMediaOffer } from "@/lib/media";
+import { mediaAudienceTypes, mediaStatusColorMap, mediaStatusPresets, parseMediaOffer, statusColorLabels } from "@/lib/media";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { upsertMediaOutletAction } from "@/lib/supabase/media-actions";
 import { BloggerStatusColor, MediaAudienceType, MediaOutletRow } from "@/lib/types";
@@ -90,32 +87,6 @@ function extensionFromMimeType(type: string) {
   }
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="grid gap-1.5">
-      <span className="text-xs font-medium" style={{ color: "var(--theme-text-muted)" }}>
-        {label}
-        {hint ? <span style={{ color: "var(--theme-label)" }}> · {hint}</span> : null}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  return (
-    <Card>
-      <CardContent className="space-y-4 p-4 sm:p-5">
-        <div>
-          <CardTitle>{title}</CardTitle>
-          {description ? <CardDescription className="mt-1">{description}</CardDescription> : null}
-        </div>
-        {children}
-      </CardContent>
-    </Card>
-  );
-}
-
 export function AdminMediaEditor({
   open,
   onOpenChange,
@@ -175,7 +146,7 @@ export function AdminMediaEditor({
     const parsed = parseMediaOffer(pasteText);
     const entries = Object.entries(parsed).filter(([, value]) => value !== undefined && value !== null && value !== "");
     if (!entries.length) {
-      toast.push({ title: "Ничего не распознано", description: "Заполни поля вручную — текст сохранится в заметках, если вставить его туда." });
+      toast.push({ title: "Ничего не распознано", description: "Заполни поля вручную." });
       return;
     }
 
@@ -190,12 +161,12 @@ export function AdminMediaEditor({
       }
       return next;
     });
-    toast.push({ title: `Заполнено полей: ${entries.length}`, description: "Проверь превью и поправь, если что-то распозналось не так." });
+    toast.push({ title: `Заполнено полей: ${entries.length}`, description: "Проверь и поправь, если что-то распозналось не так." });
   };
 
   const uploadLogo = async (file: File) => {
     if (!supabase) {
-      toast.push({ title: "Supabase не настроен", description: "Пока можно использовать прямую ссылку на изображение." });
+      toast.push({ title: "Загрузка недоступна", description: "База не подключена. Вставь ссылку на логотип." });
       return;
     }
 
@@ -215,8 +186,8 @@ export function AdminMediaEditor({
     const { data } = supabase.storage.from("thumbnails").getPublicUrl(path);
     set("logo_url")(data.publicUrl);
     toast.push({
-      title: optimized.changed ? "Логотип оптимизирован и загружен" : "Логотип загружен",
-      description: optimized.changed ? `${formatFileSize(optimized.originalSize)} -> ${formatFileSize(optimized.optimizedSize)}` : undefined
+      title: "Логотип загружен",
+      description: optimized.changed ? `Сжато: ${formatFileSize(optimized.originalSize)} → ${formatFileSize(optimized.optimizedSize)}` : undefined
     });
   };
 
@@ -231,7 +202,7 @@ export function AdminMediaEditor({
     startTransition(async () => {
       const result = await upsertMediaOutletAction(formData);
       if (!result.ok) {
-        toast.push({ title: "Не удалось сохранить издание", description: result.message });
+        toast.push({ title: "Не сохранилось", description: result.message });
         return;
       }
 
@@ -241,201 +212,169 @@ export function AdminMediaEditor({
     });
   }
 
+  const input = "field";
+
   return (
-    <Dialog
+    <Sheet
       open={open}
-      onOpenChange={onOpenChange}
-      title={outlet ? "Редактировать издание" : "Новое издание"}
-      description="Вставь ответ площадки — поля заполнятся сами. Дальше остаётся проверить и сохранить."
-      className="sm:max-w-6xl"
+      onClose={() => onOpenChange(false)}
+      size="lg"
+      title={outlet ? "Издание" : "Новое издание"}
+      subtitle="Вставь ответ площадки — поля заполнятся сами"
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            Отмена
+          </Button>
+          <Button type="submit" form="media-editor" disabled={pending}>
+            {pending ? "Сохраняю…" : "Сохранить"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
-        <div className="min-w-0 space-y-4">
-          <Section title="Быстрое заполнение" description="Скопируй сообщение с предложением целиком: ссылки, аудитория, цены, условия и дедлайн разберутся автоматически.">
-            <Textarea value={pasteText} onChange={(event) => setPasteText(event.target.value)} placeholder="Также ответ от … — медиаплощадки о …" className="min-h-32" />
-            <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={applyPastedText} disabled={!pasteText.trim()}>
+      <form id="media-editor" onSubmit={handleSubmit} className="grid gap-8 md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 gap-6">
+          <FormBlock title="Быстрое заполнение" note="Скопируй сообщение с предложением целиком: ссылки, аудитория, цены, условия и срок разберутся сами.">
+            <textarea className={`${input} min-h-32`} value={pasteText} onChange={(event) => setPasteText(event.target.value)} placeholder="Ответ от … — медиаплощадки о …" />
+            <Button type="button" className="w-full rounded-full sm:w-auto sm:justify-self-start" onClick={applyPastedText} disabled={!pasteText.trim()}>
               <Sparkles className="h-4 w-4" />
               Разобрать текст
             </Button>
-          </Section>
+          </FormBlock>
 
-          <Section title="Издание">
+          <FormBlock title="Издание">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Field label="Название">
-                  <Input {...bind("name")} placeholder="ALJABERI Media UAE" required />
-                </Field>
-              </div>
+              <Field label="Название" className="sm:col-span-2">
+                <input className={input} {...bind("name")} placeholder="ALJABERI Media UAE" required />
+              </Field>
               <Field label="Регион">
-                <Input {...bind("region")} placeholder="UAE · Dubai" />
+                <input className={input} {...bind("region")} placeholder="UAE · Dubai" />
               </Field>
               <Field label="Языки">
-                <Input {...bind("languages")} placeholder="EN / AR" />
+                <input className={input} {...bind("languages")} placeholder="EN / AR" />
               </Field>
               <Field label="Работает с" hint="год">
-                <Input {...bind("founded_year")} inputMode="numeric" placeholder="2013" />
+                <input className={input} {...bind("founded_year")} inputMode="numeric" placeholder="2013" />
               </Field>
               <Field label="Аудитория" hint="число">
-                <Input {...bind("audience")} inputMode="numeric" placeholder="1900000" />
+                <input className={input} {...bind("audience")} inputMode="numeric" placeholder="1900000" />
               </Field>
-              <div className="grid gap-1.5 sm:col-span-2">
-                <span className="text-xs font-medium" style={{ color: "var(--theme-text-muted)" }}>
-                  Что это за число
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {mediaAudienceTypes.map((item) => {
-                    const active = draft.audience_type === item.value;
-                    return (
-                      <button
-                        key={item.value}
-                        type="button"
-                        onClick={() => set("audience_type")(item.value)}
-                        className="rounded-full border px-3 py-1.5 text-xs font-medium transition"
-                        style={{
-                          borderColor: active ? "color-mix(in srgb, var(--theme-accent) 56%, var(--theme-border))" : "var(--theme-border)",
-                          color: active ? "var(--theme-text)" : "var(--theme-text-muted)",
-                          background: active ? "var(--theme-surface-strong)" : "var(--theme-surface-soft)"
-                        }}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="sm:col-span-2">
-                <Field label="Комментарий к аудитории">
-                  <Input {...bind("audience_note")} placeholder="Статистику охватов пока не предоставили" />
-                </Field>
-              </div>
             </div>
-          </Section>
-
-          <Section title="Статус">
-            <div className="flex flex-wrap gap-2">
-              {mediaStatusPresets.map((preset) => {
-                const active = draft.status === preset.label;
-                const color = mediaStatusColorMap[preset.color];
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setDraft((current) => ({ ...current, status: preset.label, status_color: preset.color }))}
-                    className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition"
-                    style={{
-                      borderColor: active ? `${color}88` : "var(--theme-border)",
-                      color: active ? "var(--theme-text)" : "var(--theme-text-muted)",
-                      background: active ? `${color}22` : "var(--theme-surface-soft)"
-                    }}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ background: color }} />
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-              <Field label="Свой статус">
-                <Input {...bind("status")} placeholder="Ждём медиакит" />
-              </Field>
-              <div className="flex h-11 items-center gap-1.5">
-                {(Object.keys(mediaStatusColorMap) as BloggerStatusColor[]).map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={color}
-                    onClick={() => set("status_color")(color)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border transition"
-                    style={{
-                      background: mediaStatusColorMap[color],
-                      borderColor: draft.status_color === color ? "var(--theme-text)" : "transparent",
-                      boxShadow: draft.status_color === color ? `0 0 16px ${mediaStatusColorMap[color]}` : "none"
-                    }}
-                  >
-                    {draft.status_color === color ? <Check className="h-4 w-4 text-white" /> : null}
-                  </button>
+            <Field label="Что это за число">
+              <div className="flex flex-wrap gap-2">
+                {mediaAudienceTypes.map((item) => (
+                  <Chip key={item.value} active={draft.audience_type === item.value} onClick={() => set("audience_type")(item.value)}>
+                    {item.label}
+                  </Chip>
                 ))}
               </div>
-            </div>
-          </Section>
+            </Field>
+            <Field label="Комментарий к аудитории">
+              <input className={input} {...bind("audience_note")} placeholder="Статистику охватов пока не прислали" />
+            </Field>
+          </FormBlock>
 
-          <Section title="Предложение">
-            <Field label="Формат размещения" hint="каждый пункт с новой строки">
-              <Textarea {...bind("formats")} placeholder={"1 рекламный Reel\n1 Stories бесплатно"} />
+          <FormBlock title="Статус">
+            <div className="flex flex-wrap gap-2">
+              {mediaStatusPresets.map((preset) => (
+                <Chip
+                  key={preset.label}
+                  active={draft.status === preset.label}
+                  dot={mediaStatusColorMap[preset.color]}
+                  onClick={() => setDraft((current) => ({ ...current, status: preset.label, status_color: preset.color }))}
+                >
+                  {preset.label}
+                </Chip>
+              ))}
+            </div>
+            <Field label="Или свой статус">
+              <input className={input} {...bind("status")} placeholder="Ждём медиакит" />
+            </Field>
+            <div className="flex flex-wrap gap-1">
+              {(Object.keys(mediaStatusColorMap) as BloggerStatusColor[]).map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={statusColorLabels[color]}
+                  title={statusColorLabels[color]}
+                  aria-pressed={draft.status_color === color}
+                  onClick={() => set("status_color")(color)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition"
+                  style={{ borderColor: draft.status_color === color ? "var(--ink)" : "transparent" }}
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: mediaStatusColorMap[color] }}>
+                    {draft.status_color === color ? <Check className="h-3.5 w-3.5 text-white" /> : null}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </FormBlock>
+
+          <FormBlock title="Предложение">
+            <Field label="Что входит" hint="каждый пункт с новой строки">
+              <textarea className={input} {...bind("formats")} placeholder={"1 рекламный Reel\n1 Stories бесплатно"} />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Цена">
-                <Input {...bind("price")} placeholder="3 150 AED" />
+                <input className={input} {...bind("price")} placeholder="3 150 AED" />
               </Field>
               <Field label="Пояснение к цене">
-                <Input {...bind("price_note")} placeholder="≈ $858 · предложенная цена" />
+                <input className={input} {...bind("price_note")} placeholder="≈ $858" />
               </Field>
               <Field label="Цена при условиях">
-                <Input {...bind("price_alt")} placeholder="2 250 AED" />
+                <input className={input} {...bind("price_alt")} placeholder="2 250 AED" />
               </Field>
               <Field label="Какие условия">
-                <Input {...bind("price_alt_note")} placeholder="≈ $613 · подписка, отметка, хештег" />
+                <input className={input} {...bind("price_alt_note")} placeholder="подписка, отметка, хештег" />
               </Field>
             </div>
             <Field label="Условия оплаты">
-              <Input {...bind("payment_terms")} placeholder="Предоплата 50%, остаток — до публикации" />
+              <input className={input} {...bind("payment_terms")} placeholder="Предоплата 50%, остаток — до публикации" />
             </Field>
             <Field label="Предложение действует до">
-              <Input {...bind("offer_until")} type="date" />
+              <input className={input} {...bind("offer_until")} type="date" />
             </Field>
             <Field label="Что нужно уточнить">
-              <Textarea {...bind("open_questions")} className="min-h-20" placeholder="Кто снимает Reel, сроки, права использования" />
+              <textarea className={input} {...bind("open_questions")} placeholder="Кто снимает Reel, сроки, права использования" />
             </Field>
-          </Section>
+          </FormBlock>
 
-          <Section title="Ссылки и логотип">
+          <FormBlock title="Ссылки и логотип">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Instagram">
-                <Input {...bind("instagram_url")} placeholder="https://instagram.com/…" />
+                <input className={input} {...bind("instagram_url")} inputMode="url" placeholder="https://instagram.com/…" />
               </Field>
               <Field label="Сайт">
-                <Input {...bind("website_url")} placeholder="https://…" />
+                <input className={input} {...bind("website_url")} inputMode="url" placeholder="https://…" />
               </Field>
-              <div className="sm:col-span-2">
-                <Field label="Другая ссылка" hint="Telegram, медиакит, YouTube">
-                  <Input {...bind("extra_url")} placeholder="https://…" />
-                </Field>
+              <Field label="Другая ссылка" hint="Telegram, медиакит, YouTube" className="sm:col-span-2">
+                <input className={input} {...bind("extra_url")} inputMode="url" placeholder="https://…" />
+              </Field>
+            </div>
+            <Field label="Логотип">
+              <div className="flex gap-2">
+                <input className={input} {...bind("logo_url")} placeholder="Ссылка на логотип" />
+                <span className="relative inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--hair-strong)] bg-white px-4 text-[14px] font-semibold text-[var(--ink)] hover:border-[var(--ink-soft)]">
+                  <Upload className="h-4 w-4" />
+                  Файл
+                  <input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => event.target.files?.[0] && uploadLogo(event.target.files[0])} />
+                </span>
               </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-              <Field label="Логотип">
-                <Input {...bind("logo_url")} placeholder="URL логотипа" />
-              </Field>
-              <label
-                className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-2xl border px-4 text-sm transition hover:bg-[var(--theme-surface-strong)]"
-                style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface-soft)", color: "var(--theme-text)" }}
-              >
-                Загрузить
-                <input type="file" accept="image/*" className="hidden" onChange={(event) => event.target.files?.[0] && uploadLogo(event.target.files[0])} />
-              </label>
-            </div>
-          </Section>
+            </Field>
+          </FormBlock>
 
-          <Section title="Заметки">
-            <Textarea {...bind("notes")} placeholder="Контакт менеджера, договорённости, история переписки." />
-          </Section>
+          <FormBlock title="Заметки">
+            <textarea className={input} {...bind("notes")} placeholder="Контакт менеджера, договорённости, история переписки" />
+          </FormBlock>
         </div>
 
-        <div className="min-w-0">
-          <div className="space-y-4 lg:sticky lg:top-0">
-            <div className="label">Превью карточки</div>
+        <div className="hidden min-w-0 md:block">
+          <div className="sticky top-0 space-y-3">
+            <div className="eyebrow">Так будет выглядеть</div>
             <MediaOutletCard outlet={previewOutlet} interactive={false} />
-            <div className="flex items-center justify-end gap-3">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Отмена
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {pending ? "Сохраняю..." : "Сохранить"}
-              </Button>
-            </div>
           </div>
         </div>
       </form>
-    </Dialog>
+    </Sheet>
   );
 }

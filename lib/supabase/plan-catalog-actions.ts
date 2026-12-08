@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { DEFAULT_PLAN_METADATA_CATALOGS, mergeCatalogValues, normalizePlanMetadataCatalogs } from "@/lib/plan/catalogs";
-import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { PLAN_METADATA_CATALOGS_KEY } from "@/lib/supabase/plan-catalogs";
 import { PlanMetadataCatalogKind } from "@/lib/types";
 
@@ -16,8 +16,12 @@ function fail(message: string): ActionResult {
   return { ok: false, message };
 }
 
+// Changes need a signed-in user; the write itself goes through the service client.
 async function getService() {
   if (!hasSupabase()) return null;
+  const session = await createSupabaseServerClient();
+  const { data } = (await session?.auth.getUser()) ?? { data: { user: null } };
+  if (!data.user) return null;
   return createSupabaseServiceClient();
 }
 
@@ -49,7 +53,6 @@ async function readCurrentCatalogs() {
 
 function refreshCatalogs() {
   revalidatePath("/admin");
-  revalidatePath("/admin/plan");
   revalidatePath("/settings");
 }
 
@@ -58,11 +61,11 @@ export async function upsertPlanMetadataCatalogItemAction(formData: FormData): P
   const value = normalizeCatalogValue(formData.get("value"));
   const previousValue = normalizeCatalogValue(formData.get("previous_value"));
 
-  if (!kind) return fail("Invalid metadata section");
-  if (!value) return fail("Enter a value");
+  if (!kind) return fail("Неизвестный список");
+  if (!value) return fail("Введите название");
 
   const current = await readCurrentCatalogs();
-  if (!current.supabase) return fail("Supabase is not configured");
+  if (!current.supabase) return fail("Не сохранилось: нет входа или база не настроена");
   if (current.error) return fail(current.error);
 
   const nextValues = [...current.catalogs[kind]];
@@ -70,7 +73,7 @@ export async function upsertPlanMetadataCatalogItemAction(formData: FormData): P
   const duplicateIndex = nextValues.findIndex((item) => item.toLowerCase() === value.toLowerCase());
 
   if (duplicateIndex >= 0 && duplicateIndex !== previousIndex) {
-    return fail("This value already exists");
+    return fail("Такое название уже есть");
   }
 
   if (previousIndex >= 0) {
@@ -92,17 +95,17 @@ export async function upsertPlanMetadataCatalogItemAction(formData: FormData): P
   if (error) return fail(error.message);
 
   refreshCatalogs();
-  return ok(previousIndex >= 0 ? "Metadata value updated" : "Metadata value added");
+  return ok(previousIndex >= 0 ? "Переименовали" : "Добавили");
 }
 
 export async function deletePlanMetadataCatalogItemAction(formData: FormData): Promise<ActionResult> {
   const kind = normalizeKind(formData.get("kind"));
   const value = normalizeCatalogValue(formData.get("value"));
 
-  if (!kind || !value) return fail("Invalid metadata item");
+  if (!kind || !value) return fail("Неизвестное значение");
 
   const current = await readCurrentCatalogs();
-  if (!current.supabase) return fail("Supabase is not configured");
+  if (!current.supabase) return fail("Не сохранилось: нет входа или база не настроена");
   if (current.error) return fail(current.error);
 
   const nextValues = current.catalogs[kind].filter((item) => item.toLowerCase() !== value.toLowerCase());
@@ -119,5 +122,5 @@ export async function deletePlanMetadataCatalogItemAction(formData: FormData): P
   if (error) return fail(error.message);
 
   refreshCatalogs();
-  return ok("Metadata value removed");
+  return ok("Удалили");
 }

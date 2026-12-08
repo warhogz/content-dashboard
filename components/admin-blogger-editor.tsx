@@ -1,28 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
+import { Check, Upload } from "lucide-react";
 import { BloggerCard } from "@/components/blogger-card";
-import { ProjectSegmentedToggle } from "@/components/project-segmented-toggle";
-import { Dialog } from "@/components/ui/dialog";
+import { Field, FormBlock, Segmented, Sheet } from "@/components/section-kit";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { mediaStatusColorMap, statusColorLabels } from "@/lib/media";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { upsertBloggerAction } from "@/lib/supabase/blogger-actions";
 import { BloggerMaterialType, BloggerRow, BloggerStatusColor } from "@/lib/types";
-
-const statusColorOptions: Array<{ value: BloggerStatusColor; label: string }> = [
-  { value: "gray", label: "Gray" },
-  { value: "blue", label: "Blue" },
-  { value: "green", label: "Green" },
-  { value: "yellow", label: "Yellow" },
-  { value: "orange", label: "Orange" },
-  { value: "red", label: "Red" },
-  { value: "purple", label: "Purple" }
-];
 
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -105,7 +93,7 @@ export function AdminBloggerEditor({
 
   const uploadImage = async (file: File) => {
     if (!supabase) {
-      toast.push({ title: "Supabase не настроен", description: "Пока можно использовать прямую ссылку на изображение." });
+      toast.push({ title: "Загрузка недоступна", description: "База не подключена. Вставь ссылку на фото." });
       return;
     }
 
@@ -127,8 +115,8 @@ export function AdminBloggerEditor({
     setAvatarUrl(data.publicUrl);
 
     toast.push({
-      title: optimized.changed ? "Изображение оптимизировано и загружено" : "Изображение загружено",
-      description: optimized.changed ? `${formatFileSize(optimized.originalSize)} -> ${formatFileSize(optimized.optimizedSize)}` : undefined
+      title: "Фото загружено",
+      description: optimized.changed ? `Сжато: ${formatFileSize(optimized.originalSize)} → ${formatFileSize(optimized.optimizedSize)}` : undefined
     });
   };
 
@@ -143,7 +131,7 @@ export function AdminBloggerEditor({
     startTransition(async () => {
       const result = await upsertBloggerAction(formData);
       if (!result.ok) {
-        toast.push({ title: "Не удалось сохранить блогера", description: result.message });
+        toast.push({ title: "Не сохранилось", description: result.message });
         return;
       }
 
@@ -153,124 +141,124 @@ export function AdminBloggerEditor({
     });
   }
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={blogger ? "Редактировать блогера" : "Новый блогер"}
-      description="Отдельная CRM-карточка для работы с инфлюенсером без переходов и лишних экранов."
-      className="sm:max-w-5xl"
+  const colorDots = (Object.keys(mediaStatusColorMap) as BloggerStatusColor[]).map((color) => (
+    <button
+      key={color}
+      type="button"
+      aria-label={statusColorLabels[color]}
+      title={statusColorLabels[color]}
+      aria-pressed={statusColor === color}
+      onClick={() => setStatusColor(color)}
+      className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition"
+      style={{ borderColor: statusColor === color ? "var(--ink)" : "transparent" }}
     >
-      <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_0.92fr]">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: mediaStatusColorMap[color] }}>
+        {statusColor === color ? <Check className="h-3.5 w-3.5 text-white" /> : null}
+      </span>
+    </button>
+  ));
+
+  return (
+    <Sheet
+      open={open}
+      onClose={() => onOpenChange(false)}
+      size="lg"
+      title={blogger ? "Блогер" : "Новый блогер"}
+      subtitle="Справа видно, как будет выглядеть карточка"
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            Отмена
+          </Button>
+          <Button type="submit" form="blogger-editor" disabled={pending}>
+            {pending ? "Сохраняю…" : "Сохранить"}
+          </Button>
+        </>
+      }
+    >
+      <form id="blogger-editor" onSubmit={handleSubmit} className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
         <input type="hidden" name="id" defaultValue={blogger?.id || ""} />
         <input type="hidden" name="avatar_url" value={avatarUrl} />
         <input type="hidden" name="status_color" value={statusColor} />
         <input type="hidden" name="material_type" value={materialType} />
         <input type="hidden" name="material_url" value={materialType === "none" ? "" : materialUrl} />
 
-        <div className="space-y-4">
-          <Card>
-            <CardContent className="space-y-4 p-5">
-              <div>
-                <CardTitle>Профиль блогера</CardTitle>
-                <CardDescription className="mt-1">Имя, username, статус и ссылки, которые видны на карточке сразу.</CardDescription>
-              </div>
+        <div className="grid min-w-0 gap-6">
+          <FormBlock title="Профиль">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Имя" className="sm:col-span-2">
+                <input className="field" name="display_name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="Имя блогера" required />
+              </Field>
+              <Field label="Username">
+                <input className="field" name="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="@username" autoCapitalize="off" />
+              </Field>
+              <Field label="Подписчики" hint="число">
+                <input className="field" name="followers" inputMode="numeric" value={followers} onChange={(event) => setFollowers(event.target.value)} placeholder="165000" />
+              </Field>
+              <Field label="Ссылка на Instagram" className="sm:col-span-2">
+                <input className="field" name="instagram_url" inputMode="url" value={instagramUrl} onChange={(event) => setInstagramUrl(event.target.value)} placeholder="https://instagram.com/…" />
+              </Field>
+            </div>
+          </FormBlock>
 
-              <div className="grid gap-3">
-                <Input name="display_name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="Имя блогера" />
-                <Input name="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="@username" />
-                <Input name="followers" value={followers} onChange={(event) => setFollowers(event.target.value)} placeholder="165000" />
-                <Input name="status" value={status} onChange={(event) => setStatus(event.target.value)} placeholder="Ждёт ответа / Переговоры / Готов к работе" />
+          <FormBlock title="Статус">
+            <Field label="Текст статуса">
+              <input className="field" name="status" value={status} onChange={(event) => setStatus(event.target.value)} placeholder="Ждёт ответа / Переговоры / Готов к работе" />
+            </Field>
+            <div className="flex flex-wrap gap-1">{colorDots}</div>
+          </FormBlock>
 
-                <div className="space-y-2">
-                  <div className="label">Цвет статуса</div>
-                  <ProjectSegmentedToggle value={statusColor} onChange={setStatusColor} options={statusColorOptions} />
-                </div>
+          <FormBlock title="Цена">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Цена">
+                <input className="field" name="price" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="4 000 $" />
+              </Field>
+              <Field label="За что">
+                <input className="field" name="price_description" value={priceDescription} onChange={(event) => setPriceDescription(event.target.value)} placeholder="за Reels / за интеграцию" />
+              </Field>
+            </div>
+          </FormBlock>
 
-                <Input name="instagram_url" value={instagramUrl} onChange={(event) => setInstagramUrl(event.target.value)} placeholder="Instagram URL" />
+          <FormBlock title="Материал">
+            <Segmented
+              value={materialType}
+              onChange={setMaterialType}
+              options={[
+                { value: "script", label: "Сценарий" },
+                { value: "video", label: "Видео" },
+                { value: "none", label: "Нет" }
+              ]}
+            />
+            {materialType !== "none" ? (
+              <Field label={materialType === "video" ? "Ссылка на видео" : "Ссылка на сценарий"}>
+                <input className="field" inputMode="url" value={materialUrl} onChange={(event) => setMaterialUrl(event.target.value)} placeholder="https://" />
+              </Field>
+            ) : null}
+          </FormBlock>
 
-                <div className="space-y-2">
-                  <div className="label">Тип материала</div>
-                  <ProjectSegmentedToggle
-                    value={materialType}
-                    onChange={setMaterialType}
-                    options={[
-                      { value: "script", label: "Script" },
-                      { value: "video", label: "Video" },
-                      { value: "none", label: "Нет" }
-                    ]}
-                  />
-                </div>
+          <FormBlock title="Заметки">
+            <textarea className="field" name="notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Переговоры, сроки, договорённости" />
+          </FormBlock>
 
-                <Input
-                  name="material_url"
-                  value={materialUrl}
-                  onChange={(event) => setMaterialUrl(event.target.value)}
-                  placeholder={materialType === "video" ? "Video URL" : "Script URL"}
-                  disabled={materialType === "none"}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="space-y-4 p-5">
-              <div>
-                <CardTitle>Цена и заметки</CardTitle>
-                <CardDescription className="mt-1">Цена — главный акцент карточки, notes — короткий CRM-контекст.</CardDescription>
-              </div>
-
-              <div className="grid gap-3">
-                <Input name="price" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="4 000 $" />
-                <Input name="price_description" value={priceDescription} onChange={(event) => setPriceDescription(event.target.value)} placeholder="за Reels / за интеграцию / По запросу" />
-                <Textarea name="notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Короткая заметка по переговорам, дедлайнам, договорённостям." />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="space-y-4 p-5">
-              <div>
-                <CardTitle>Аватар</CardTitle>
-                <CardDescription className="mt-1">Оставили только аватар, чтобы карточка была компактнее и чище.</CardDescription>
-              </div>
-
-              <div className="grid gap-4">
-                <Input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="Avatar URL" />
-                <label
-                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm transition hover:bg-[var(--theme-surface-strong)]"
-                  style={{ borderColor: "var(--theme-border)", background: "var(--theme-surface-soft)", color: "var(--theme-text)" }}
-                >
-                  Загрузить аватар
-                  <input type="file" accept="image/*" className="hidden" onChange={(event) => event.target.files?.[0] && uploadImage(event.target.files[0])} />
-                </label>
-              </div>
-            </CardContent>
-          </Card>
+          <FormBlock title="Фото">
+            <div className="flex gap-2">
+              <input className="field" value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="Ссылка на фото" />
+              <label className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--hair-strong)] bg-white px-4 text-[14px] font-semibold text-[var(--ink)] hover:border-[var(--ink-soft)]">
+                <Upload className="h-4 w-4" />
+                Файл
+                <input type="file" accept="image/*" className="hidden" onChange={(event) => event.target.files?.[0] && uploadImage(event.target.files[0])} />
+              </label>
+            </div>
+          </FormBlock>
         </div>
 
-        <div className="space-y-4">
-          <Card>
-            <CardContent className="space-y-4 p-5">
-              <div>
-                <CardTitle>Превью карточки</CardTitle>
-                <CardDescription className="mt-1">Карточка самодостаточная: именно так блогер будет выглядеть в основном grid.</CardDescription>
-              </div>
-
-              <BloggerCard blogger={previewBlogger} />
-            </CardContent>
-          </Card>
-
-          <div className="flex items-center justify-end gap-3">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Отмена
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Сохраняю..." : "Сохранить"}
-            </Button>
+        <div className="hidden min-w-0 md:block">
+          <div className="sticky top-0 space-y-3">
+            <div className="eyebrow">Так будет выглядеть</div>
+            <BloggerCard blogger={previewBlogger} />
           </div>
         </div>
       </form>
-    </Dialog>
+    </Sheet>
   );
 }
