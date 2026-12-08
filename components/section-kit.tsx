@@ -344,7 +344,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
 /* ---------- Image box ---------- */
 
 // Fixed-size box: the image always fills it (object-cover), loads lazily, fades in and never pushes the layout.
-// Dropbox links: the saved copy first, then the thumbnail proxy, then the raw link.
+// Dropbox links go through our own site (it answers with the saved copy), then the raw link.
 export function Thumb({
   src,
   alt,

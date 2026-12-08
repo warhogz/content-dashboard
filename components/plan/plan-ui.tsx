@@ -34,7 +34,7 @@ export const PlanCover = memo(function PlanCover({
   imgClassName?: string;
   eager?: boolean;
 }) {
-  // The saved copy first, then the proxy that makes it.
+  // Dropbox covers go through our own site (it answers with the saved copy).
   const candidates = useMemo(() => coverCandidates(card?.thumbnail_url, { variant: "canvas-512" }), [card?.thumbnail_url]);
   const [failed, setFailed] = useState<string[]>([]);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);

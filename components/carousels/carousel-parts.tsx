@@ -11,7 +11,7 @@ export const URGENT_COLOR = "#d4434a";
 export const ATTENTION_COLOR = "#d98a2b";
 
 // Fixed-size image box: fills it, fades in when loaded, never pushes the layout.
-// Dropbox links: the saved copy first, then the thumbnail proxy, then the raw link.
+// Dropbox links go through our own site (it answers with the saved copy), then the raw link.
 export function CarouselCover({
   src,
   alt,

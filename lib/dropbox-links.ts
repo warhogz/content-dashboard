@@ -56,9 +56,10 @@ export function resolveCardPreviewUrl(
 
 /* ---------- Saved covers ----------
    The first time a Dropbox cover is shown, the server makes a small copy and saves it in the
-   public "thumbnails" bucket of Supabase Storage. After that every phone loads the copy straight
-   from there: no trip to Dropbox, and the copy survives new deploys. The file name comes from the
-   link itself, so the browser and the server find the same file without asking the database. */
+   public "thumbnails" bucket of Supabase Storage. After that the proxy answers with the copy:
+   no trip to Dropbox, and the copy survives new deploys. Phones still ask only our own site
+   (/api/dropbox-thumbnail), never supabase.co, so covers load wherever the site itself opens.
+   The file name comes from the link itself, so no database lookup is needed. */
 
 const COVER_BUCKET = "thumbnails";
 
@@ -96,10 +97,9 @@ export function storedCoverUrl(value: string, variant?: DropboxPreviewVariant) {
   return path ? `${base}/storage/v1/object/public/${COVER_BUCKET}/${path}` : null;
 }
 
-/** Addresses to try in order: the saved copy, then the proxy that makes it. Other links are used as they are. */
+/** Addresses to try in order. A Dropbox cover goes through our own site, which answers with the saved copy. */
 export function coverCandidates(value?: string | null, options?: { variant?: DropboxPreviewVariant }) {
   if (!value) return [];
   if (!isDropboxUrl(value)) return [value];
-  const list = [storedCoverUrl(value, options?.variant), buildDropboxThumbnailProxyUrl(value, options?.variant)];
-  return list.filter((url): url is string => Boolean(url));
+  return [buildDropboxThumbnailProxyUrl(value, options?.variant)];
 }

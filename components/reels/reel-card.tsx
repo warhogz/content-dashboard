@@ -20,7 +20,7 @@ export function ReelCover({
   className?: string;
   imgClassName?: string;
 }) {
-  // The saved copy first, then the proxy that makes it.
+  // Dropbox covers go through our own site (it answers with the saved copy).
   const candidates = useMemo(() => coverCandidates(src, size === "grid" ? { variant: "canvas-512" } : undefined), [src, size]);
   const [failed, setFailed] = useState<string[]>([]);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
