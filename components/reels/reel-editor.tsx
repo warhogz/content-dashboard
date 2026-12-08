@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition, type FormEvent } from "react";
-import { ImagePlus, Sparkles } from "lucide-react";
+import { ImagePlus, Sparkles, X } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -10,7 +10,8 @@ import { ACCOUNT_LABEL } from "@/components/account-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { upsertCardAction } from "@/lib/supabase/card-actions";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
-import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG } from "@/lib/reels";
+import { cleanRefUrl, isReelType, READY_STATUS_SLUG, TRIAL_STATUS_SLUG } from "@/lib/reels";
+import { calendarDay, todayIso } from "@/lib/time";
 import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, ProjectKey, StatusRow } from "@/lib/types";
 
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
@@ -90,9 +91,14 @@ export function ReelEditor({
   const [readyForPlan, setReadyForPlan] = useState(card ? Boolean(card.ready_for_plan) : true);
   const [hidden, setHidden] = useState(Boolean(card?.is_hidden));
   const [pinned, setPinned] = useState(Boolean(card?.is_pinned));
+  // Publish date (YYYY-MM-DD in the app's time zone). Empty = not published yet.
+  const originalPublishedDay = card?.published_at ? calendarDay(card.published_at)?.iso ?? "" : "";
+  const [publishedDay, setPublishedDay] = useState(originalPublishedDay);
   const [uploading, setUploading] = useState(false);
 
   const typeId = card?.type_id || types.find((type) => type.slug === "reels")?.id || types[0]?.id || "";
+  // Only video formats: Carousel and Post belong to the old feed (a card that already has one keeps it).
+  const formatTypes = types.filter((type) => isReelType(type) || type.id === typeId);
   const statusId = (slug: string) => statuses.find((status) => status.slug === slug)?.id;
 
   function tidyRef(value: string) {
@@ -132,6 +138,8 @@ export function ReelEditor({
     if (readyForPlan) form.set("ready_for_plan", "on");
     if (hidden) form.set("is_hidden", "on");
     if (pinned) form.set("is_pinned", "on");
+    // Unchanged day keeps the exact moment; a new day is saved at midday UTC, so it reads as that day everywhere.
+    if (publishedDay !== originalPublishedDay) form.set("published_at", publishedDay ? `${publishedDay}T12:00:00.000Z` : "");
 
     startTransition(async () => {
       const result = await upsertCardAction(form);
@@ -231,6 +239,30 @@ export function ReelEditor({
           </Field>
         </div>
 
+        <Field
+          label={trial ? "Дата, когда выложили пробно" : "Дата публикации"}
+          hint={publishedDay ? "Можно поменять, если отметили не в тот день" : "Пусто — ролик ещё не выложен"}
+        >
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={publishedDay}
+              max={todayIso()}
+              onChange={(event) => setPublishedDay(event.target.value)}
+              className="field min-w-0 flex-1"
+            />
+            {!publishedDay ? (
+              <button type="button" onClick={() => setPublishedDay(todayIso())} className="chip h-11 shrink-0 px-4">
+                Сегодня
+              </button>
+            ) : (
+              <button type="button" onClick={() => setPublishedDay("")} aria-label="Убрать дату" title="Убрать дату — ролик станет «не выложен»" className="chip grid h-11 w-11 shrink-0 place-items-center !px-0">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </Field>
+
         <div className="grid grid-cols-2 gap-3">
           <Field label="Проект">
             <input name="project_name" defaultValue={card?.project_name || ""} list="reel-projects" className="field" placeholder="—" />
@@ -250,10 +282,10 @@ export function ReelEditor({
           </datalist>
         </div>
 
-        {types.length > 1 ? (
+        {formatTypes.length > 1 ? (
           <Field label="Формат">
             <select name="type_id" defaultValue={typeId} className="field">
-              {types.map((type) => (
+              {formatTypes.map((type) => (
                 <option key={type.id} value={type.id}>
                   {type.title}
                 </option>

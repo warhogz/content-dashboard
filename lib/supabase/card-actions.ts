@@ -135,6 +135,17 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
     ready_for_plan: formData.get("ready_for_plan") === "on"
   };
   const refUrl = cleanRefUrl(String(formData.get("ref_url") || "")) || null;
+  // Publish date set by hand in the editor: "" = not published, missing = leave as it is.
+  const publishedRaw = formData.get("published_at");
+  let publishedAt: string | null | undefined;
+  if (publishedRaw !== null) {
+    const value = String(publishedRaw).trim();
+    if (!value) publishedAt = null;
+    else if (Number.isNaN(new Date(value).getTime())) return fail("Неверная дата публикации");
+    else publishedAt = new Date(value).toISOString();
+  }
+  // Columns added by redesign-reels.sql: saved together, so an old database still saves the rest.
+  const newColumns = { ref_url: refUrl, ...(publishedAt !== undefined ? { published_at: publishedAt } : {}) };
 
   if (!payload.title || !payload.type_id || !payload.status_id || !payload.link) {
     return fail("Fill in title, type, status and link");
@@ -171,7 +182,7 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
         }
       : payload;
 
-    let { error } = await supabase.from("cards").update({ ...nextPayload, ref_url: refUrl }).eq("id", id);
+    let { error } = await supabase.from("cards").update({ ...nextPayload, ...newColumns }).eq("id", id);
     if (isMissingColumn(error)) ({ error } = await supabase.from("cards").update(nextPayload).eq("id", id));
     if (error) return fail(error.message);
 
@@ -190,7 +201,7 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
     });
 
     const row = { ...payload, sort_order, is_archived: false, archived_at: null, archived_from_status_id: null };
-    let { error } = await supabase.from("cards").insert({ ...row, ref_url: refUrl });
+    let { error } = await supabase.from("cards").insert({ ...row, ...newColumns });
     if (isMissingColumn(error)) ({ error } = await supabase.from("cards").insert(row));
     if (error) return fail(error.message);
   }
