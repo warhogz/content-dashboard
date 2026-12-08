@@ -1,8 +1,8 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Check, EyeOff, ImageOff, Pin } from "lucide-react";
-import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
+import { coverCandidates } from "@/lib/dropbox-links";
 import { reelStateMeta, shortDate, stateDate, type ReelState } from "@/lib/reels";
 import { cn } from "@/lib/utils";
 import type { ContentCard } from "@/lib/types";
@@ -20,13 +20,16 @@ export function ReelCover({
   className?: string;
   imgClassName?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const url = src ? resolveCardPreviewUrl(src, size === "grid" ? { variant: "canvas-512" } : undefined) : null;
+  // The saved copy first, then the proxy that makes it.
+  const candidates = useMemo(() => coverCandidates(src, size === "grid" ? { variant: "canvas-512" } : undefined), [src, size]);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const url = candidates.find((value) => !failed.includes(value)) ?? null;
+  const loaded = Boolean(url) && loadedUrl === url;
 
   return (
     <div className={cn("relative overflow-hidden bg-[var(--paper-deep)]", className)}>
-      {url && !failed ? (
+      {url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
@@ -36,11 +39,11 @@ export function ReelCover({
           draggable={false}
           // The picture may finish loading before React attaches onLoad (cached / server-rendered).
           ref={(img) => {
-            if (img?.complete && img.naturalWidth > 0 && !loaded) setLoaded(true);
+            if (img?.complete && img.naturalWidth > 0 && !loaded) setLoadedUrl(url);
           }}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-          className={cn("absolute inset-0 h-full w-full object-cover transition-opacity duration-700", loaded ? "opacity-100" : "opacity-0", imgClassName)}
+          onLoad={() => setLoadedUrl(url)}
+          onError={() => setFailed((list) => [...list, url])}
+          className={cn("absolute inset-0 h-full w-full object-cover transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", imgClassName)}
         />
       ) : (
         <div className="absolute inset-0 grid place-items-center text-[var(--ink-faint)]">

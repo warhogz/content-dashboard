@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { prepareStoredCovers } from "@/lib/cover-store.server";
 import { CAROUSEL_SLUG, formatCarouselNumber, normalizeFlags } from "@/lib/carousels";
 import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { ARCHIVE_STATUS_SLUG, CarouselRow, CarouselStatusRow, ProjectKey } from "@/lib/types";
@@ -201,6 +203,12 @@ export async function updateCarouselAction(id: string, patch: CarouselPatch): Pr
 
   const { data, error } = await supabase.from("carousels").update(values).eq("id", id).select("*").single();
   if (error) return fail(duplicateNumberMessage(error.message));
+
+  // A Dropbox cover or preview is compressed and saved to Supabase right away, after the answer is sent.
+  for (const key of ["cover_url", "preview_url"] as const) {
+    const link = values[key];
+    if (typeof link === "string" && link) after(() => prepareStoredCovers(link));
+  }
 
   if (newStatus) {
     await supabase.from("carousel_status_events").insert({ carousel_id: id, status_id: newStatus.id, status_title: newStatus.title });

@@ -2,10 +2,21 @@ import "server-only";
 
 import { normalizeDropboxSharedLink } from "@/lib/dropbox-links";
 
-const DROPBOX_THUMBNAIL_SIZE = "w480h320";
+// Dropbox makes a picture of this size first (big enough to stay sharp), then we compress it
+// the same way an uploaded photo is compressed: WebP, up to 1600 px for the big view and
+// up to 640×800 for the cards in the grid.
 const DROPBOX_THUMBNAIL_FORMAT = "jpeg";
 const DROPBOX_THUMBNAIL_MODE = "bestfit";
-const DROPBOX_THUMBNAIL_QUALITY = "quality_70";
+const DROPBOX_THUMBNAIL_QUALITY = "quality_90";
+
+function dropboxSize(variant?: DropboxThumbnailVariant) {
+  return variant === "canvas-512" ? "w1024h768" : "w2048h1536";
+}
+
+const OUTPUT = {
+  grid: { width: 640, height: 800, quality: 76 },
+  full: { width: 1600, height: 1600, quality: 82 }
+} as const;
 
 function getAccessToken() {
   return process.env.DROPBOX_ACCESS_TOKEN?.trim() || null;
@@ -42,18 +53,12 @@ function formatError(error: unknown) {
   };
 }
 
-function getVariantCacheControl(variant?: DropboxThumbnailVariant) {
-  if (variant === "canvas-512") {
-    return "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800";
-  }
-
-  return null;
+function getVariantCacheControl() {
+  return "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=604800";
 }
 
 async function transformImageVariant(image: DropboxImageResult, variant?: DropboxThumbnailVariant): Promise<DropboxImageResult> {
-  if (variant !== "canvas-512") {
-    return image;
-  }
+  const output = variant === "canvas-512" ? OUTPUT.grid : OUTPUT.full;
 
   try {
     const sharpModule = await import("sharp");
@@ -63,13 +68,13 @@ async function transformImageVariant(image: DropboxImageResult, variant?: Dropbo
     const transformed = await sharpFactory(buffer)
       .rotate()
       .resize({
-        width: 512,
-        height: 512,
+        width: output.width,
+        height: output.height,
         fit: "inside",
         withoutEnlargement: true
       })
       .webp({
-        quality: 74,
+        quality: output.quality,
         effort: 4
       })
       .toBuffer();
@@ -78,7 +83,7 @@ async function transformImageVariant(image: DropboxImageResult, variant?: Dropbo
     return {
       bytes: transformedBytes,
       contentType: "image/webp",
-      cacheControl: getVariantCacheControl(variant) || image.cacheControl
+      cacheControl: getVariantCacheControl()
     };
   } catch (error) {
     console.error("Dropbox image transform failed, returning original bytes", {
@@ -89,7 +94,7 @@ async function transformImageVariant(image: DropboxImageResult, variant?: Dropbo
 
     return {
       ...image,
-      cacheControl: getVariantCacheControl(variant) || image.cacheControl
+      cacheControl: getVariantCacheControl()
     };
   }
 }
@@ -216,7 +221,7 @@ export async function fetchDropboxThumbnailVariant(sharedUrl: string, variant?: 
             url: normalizedUrl
           },
           format: DROPBOX_THUMBNAIL_FORMAT,
-          size: DROPBOX_THUMBNAIL_SIZE,
+          size: dropboxSize(variant),
           mode: DROPBOX_THUMBNAIL_MODE,
           quality: DROPBOX_THUMBNAIL_QUALITY
         })

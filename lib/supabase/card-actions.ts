@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { prepareStoredCovers, removeStoredCoversIfUnused } from "@/lib/cover-store.server";
 import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
 import { ARCHIVE_STATUS_SLUG, type CardAspectRatio, type CardCropMode, type ProjectKey } from "@/lib/types";
@@ -178,6 +180,8 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
         cardId: id,
         reason: "card-thumbnail-replaced"
       });
+      const oldLink = previousThumbnailUrl;
+      after(() => removeStoredCoversIfUnused(oldLink));
     }
   } else {
     const sort_order = await nextSortOrder("cards", {
@@ -190,6 +194,10 @@ export async function upsertCardAction(formData: FormData): Promise<ActionResult
     if (isMissingColumn(error)) ({ error } = await supabase.from("cards").insert(row));
     if (error) return fail(error.message);
   }
+
+  // A Dropbox cover is compressed and saved to Supabase right away, after the answer is sent.
+  const coverLink = payload.thumbnail_url;
+  if (coverLink) after(() => prepareStoredCovers(coverLink));
 
   await refreshAll();
   return ok("Сохранено");

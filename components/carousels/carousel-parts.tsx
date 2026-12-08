@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { GalleryHorizontalEnd } from "lucide-react";
-import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
+import { coverCandidates } from "@/lib/dropbox-links";
 import { flagMeta } from "@/lib/carousels";
 import { CarouselFlag, CarouselStatusRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ export const URGENT_COLOR = "#d4434a";
 export const ATTENTION_COLOR = "#d98a2b";
 
 // Fixed-size image box: fills it, fades in when loaded, never pushes the layout.
-// Dropbox links go through the thumbnail proxy first and fall back to the raw link if the proxy fails.
+// Dropbox links: the saved copy first, then the thumbnail proxy, then the raw link.
 export function CarouselCover({
   src,
   alt,
@@ -29,8 +29,8 @@ export function CarouselCover({
   small?: boolean;
 }) {
   const candidates = useMemo(() => {
-    const resolved = resolveCardPreviewUrl(src, small ? { variant: "canvas-512" } : undefined);
-    return Array.from(new Set([resolved, src].filter((value): value is string => Boolean(value))));
+    const list = [...coverCandidates(src, small ? { variant: "canvas-512" } : undefined), src];
+    return Array.from(new Set(list.filter((value): value is string => Boolean(value))));
   }, [src, small]);
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export function CarouselCover({
           onLoad={() => setLoaded(current)}
           onError={() => setFailed((list) => [...list, current])}
           className={cn(
-            "absolute inset-0 h-full w-full transition-opacity duration-700",
+            "absolute inset-0 h-full w-full transition-opacity duration-300",
             contain ? "object-contain" : "object-cover",
             loaded === current ? "opacity-100" : "opacity-0",
             imgClassName

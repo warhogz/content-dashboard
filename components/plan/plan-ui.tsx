@@ -1,10 +1,10 @@
 "use client";
 
-import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, CalendarCheck, ChevronLeft, ChevronRight, CircleDashed, FileDown, ImageOff, Layers, Plus, X } from "lucide-react";
 import { useCountUp } from "@/components/use-count-up";
-import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
+import { coverCandidates, resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import type { PlanCard } from "@/lib/plan/board";
 import { monthNameRu, monthTitleRu } from "@/lib/plan/dates";
 import { cn } from "@/lib/utils";
@@ -34,17 +34,19 @@ export const PlanCover = memo(function PlanCover({
   imgClassName?: string;
   eager?: boolean;
 }) {
-  const src = coverUrl(card);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // The saved copy first, then the proxy that makes it.
+  const candidates = useMemo(() => coverCandidates(card?.thumbnail_url, { variant: "canvas-512" }), [card?.thumbnail_url]);
+  const [failed, setFailed] = useState<string[]>([]);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const showImage = src && failedSrc !== src;
+  const src = candidates.find((value) => !failed.includes(value)) ?? null;
+  const showImage = Boolean(src);
 
   return (
     <div className={cn("relative aspect-[9/16] shrink-0 overflow-hidden bg-[var(--paper-deep)]", className)}>
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src}
+          src={src!}
           alt=""
           loading={eager ? "eager" : "lazy"}
           decoding="async"
@@ -54,9 +56,9 @@ export const PlanCover = memo(function PlanCover({
             if (img?.complete && img.naturalWidth > 0 && loadedSrc !== src) setLoadedSrc(src);
           }}
           onLoad={() => setLoadedSrc(src)}
-          onError={() => setFailedSrc(src)}
+          onError={() => setFailed((list) => (src ? [...list, src] : list))}
           className={cn(
-            "absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-700 [transition-timing-function:var(--ease)]",
+            "absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-300 [transition-timing-function:var(--ease)]",
             loadedSrc === src ? "opacity-100" : "opacity-0",
             imgClassName
           )}

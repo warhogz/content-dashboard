@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { createPortal } from "react-dom";
 import { ArrowUpRight, ChevronDown, ImageOff, Plus, Search, X } from "lucide-react";
 import { useCountUp } from "@/components/use-count-up";
-import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
+import { coverCandidates } from "@/lib/dropbox-links";
 import { cn } from "@/lib/utils";
 
 const stagger = (index: number) => ({ "--i": index }) as CSSProperties;
@@ -344,7 +344,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
 /* ---------- Image box ---------- */
 
 // Fixed-size box: the image always fills it (object-cover), loads lazily, fades in and never pushes the layout.
-// Dropbox links go through the thumbnail proxy first and fall back to the raw link if the proxy fails.
+// Dropbox links: the saved copy first, then the thumbnail proxy, then the raw link.
 export function Thumb({
   src,
   alt,
@@ -359,8 +359,8 @@ export function Thumb({
   fallback?: ReactNode;
 }) {
   const candidates = useMemo(() => {
-    const resolved = resolveCardPreviewUrl(src);
-    return Array.from(new Set([resolved, src].filter((value): value is string => Boolean(value))));
+    const list = [...coverCandidates(src), src];
+    return Array.from(new Set(list.filter((value): value is string => Boolean(value))));
   }, [src]);
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -382,7 +382,7 @@ export function Thumb({
           onLoad={() => setLoaded(current)}
           onError={() => setFailed((list) => [...list, current])}
           className={cn(
-            "absolute inset-0 h-full w-full transition-[opacity,transform] duration-700 [transition-timing-function:var(--ease)]",
+            "absolute inset-0 h-full w-full transition-[opacity,transform] duration-300 [transition-timing-function:var(--ease)]",
             contain ? "object-contain" : "object-cover",
             loaded === current ? "opacity-100" : "opacity-0"
           )}
