@@ -57,7 +57,7 @@ function getVariantCacheControl() {
   return "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=604800";
 }
 
-async function transformImageVariant(image: DropboxImageResult, variant?: DropboxThumbnailVariant): Promise<DropboxImageResult> {
+export async function transformImageVariant(image: DropboxImageResult, variant?: DropboxThumbnailVariant): Promise<DropboxImageResult> {
   const output = variant === "canvas-512" ? OUTPUT.grid : OUTPUT.full;
 
   try {

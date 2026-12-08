@@ -31,6 +31,27 @@ export function normalizeDropboxSharedLink(value: string) {
   }
 }
 
+function supabaseBase() {
+  return process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "") || null;
+}
+
+/** A public file in our own Supabase Storage (a photo uploaded on the site). */
+export function isOwnStorageUrl(value?: string | null) {
+  const base = supabaseBase();
+  if (!value || !base) return false;
+  try {
+    const url = new URL(value);
+    return url.host === new URL(base).host && url.pathname.startsWith("/storage/v1/object/public/");
+  } catch {
+    return false;
+  }
+}
+
+/** Pictures that phones load through our own site (/api/dropbox-thumbnail) instead of their source. */
+export function isProxiedImageUrl(value?: string | null) {
+  return isDropboxUrl(value) || isOwnStorageUrl(value);
+}
+
 export function buildDropboxThumbnailProxyUrl(value: string, variant?: DropboxPreviewVariant) {
   const params = new URLSearchParams({
     url: value
@@ -50,11 +71,13 @@ export function resolveCardPreviewUrl(
   }
 ) {
   if (!value) return value ?? null;
-  if (!isDropboxUrl(value)) return value;
+  if (!isProxiedImageUrl(value)) return value;
   return buildDropboxThumbnailProxyUrl(value, options?.variant);
 }
 
 /* ---------- Saved covers ----------
+   Uploaded photos (our own Storage) go through the same proxy, so phones never ask supabase.co;
+   for the grid they also get a small saved copy.
    The first time a Dropbox cover is shown, the server makes a small copy and saves it in the
    public "thumbnails" bucket of Supabase Storage. After that the proxy answers with the copy:
    no trip to Dropbox, and the copy survives new deploys. Phones still ask only our own site
@@ -79,7 +102,7 @@ function hashText(value: string) {
 
 /** Path of the saved copy inside the bucket, e.g. "covers/3f…a1-512". */
 export function storedCoverPath(value: string, variant?: DropboxPreviewVariant) {
-  const normalized = normalizeDropboxSharedLink(value);
+  const normalized = isDropboxUrl(value) ? normalizeDropboxSharedLink(value) : isOwnStorageUrl(value) ? value : null;
   if (!normalized) return null;
   const size = variant === "canvas-512" ? "512" : "full";
   return `covers/${hashText(`${size}|${normalized}`)}-${size}`;
@@ -91,15 +114,15 @@ export function storedCoverBucket() {
 
 /** Public address of the saved copy (it may not exist yet: then the image falls back to the proxy). */
 export function storedCoverUrl(value: string, variant?: DropboxPreviewVariant) {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
+  const base = supabaseBase();
   if (!base) return null;
   const path = storedCoverPath(value, variant);
   return path ? `${base}/storage/v1/object/public/${COVER_BUCKET}/${path}` : null;
 }
 
-/** Addresses to try in order. A Dropbox cover goes through our own site, which answers with the saved copy. */
+/** Addresses to try in order. Dropbox covers and uploaded photos go through our own site. */
 export function coverCandidates(value?: string | null, options?: { variant?: DropboxPreviewVariant }) {
   if (!value) return [];
-  if (!isDropboxUrl(value)) return [value];
+  if (!isProxiedImageUrl(value)) return [value];
   return [buildDropboxThumbnailProxyUrl(value, options?.variant)];
 }

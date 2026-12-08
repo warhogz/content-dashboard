@@ -1,7 +1,9 @@
 import { after, NextRequest } from "next/server";
-import { type DropboxPreviewVariant, isDropboxUrl } from "@/lib/dropbox-links";
-import { fetchDropboxThumbnailVariant } from "@/lib/dropbox-thumbnail.server";
-import { readStoredCover, SAVED_COVER_CACHE_SECONDS, saveStoredCover } from "@/lib/cover-store.server";
+import { type DropboxPreviewVariant, isProxiedImageUrl } from "@/lib/dropbox-links";
+import { fetchCoverImage, readStoredCover, SAVED_COVER_CACHE_SECONDS, saveStoredCover, savesCopy } from "@/lib/cover-store.server";
+
+// Every cover picture the phones see comes through here, from our own site address:
+// Dropbox links and photos uploaded to our Supabase Storage. Other addresses are refused.
 
 export const runtime = "nodejs";
 
@@ -31,12 +33,13 @@ export async function GET(request: NextRequest) {
   const originalUrl = request.nextUrl.searchParams.get("url");
   const variant = parseVariant(request.nextUrl.searchParams.get("variant"));
 
-  if (!originalUrl || !isDropboxUrl(originalUrl)) {
-    return new Response("Invalid Dropbox URL", { status: 400 });
+  if (!originalUrl || !isProxiedImageUrl(originalUrl)) {
+    return new Response("Invalid image URL", { status: 400 });
   }
+  const keepCopy = savesCopy(originalUrl, variant);
 
-  // 1. A copy saved earlier: no trip to Dropbox.
-  const stored = await readStoredCover(originalUrl, variant);
+  // 1. A copy saved earlier: no trip to Dropbox, no compressing again.
+  const stored = keepCopy ? await readStoredCover(originalUrl, variant) : null;
   if (stored) {
     return new Response(stored.bytes, {
       status: 200,
@@ -47,9 +50,9 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // 2. First time: make the small picture from Dropbox and save a copy after answering.
+  // 2. First time: make the compressed picture and save a copy after answering.
   try {
-    const thumbnail = await fetchDropboxThumbnailVariant(originalUrl, variant);
+    const thumbnail = await fetchCoverImage(originalUrl, variant);
     if (!thumbnail) {
       console.error("Dropbox thumbnail route returned 502", {
         originalUrl,
@@ -59,7 +62,7 @@ export async function GET(request: NextRequest) {
       return broken();
     }
 
-    after(() => saveStoredCover(originalUrl, variant, thumbnail.bytes, thumbnail.contentType));
+    if (keepCopy) after(() => saveStoredCover(originalUrl, variant, thumbnail.bytes, thumbnail.contentType));
 
     return new Response(thumbnail.bytes, {
       status: 200,

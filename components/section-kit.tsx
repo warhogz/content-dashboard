@@ -359,7 +359,7 @@ export function Thumb({
   fallback?: ReactNode;
 }) {
   const candidates = useMemo(() => {
-    const list = [...coverCandidates(src), src];
+    const list = [...coverCandidates(src, { variant: "canvas-512" }), src];
     return Array.from(new Set(list.filter((value): value is string => Boolean(value))));
   }, [src]);
   const [failed, setFailed] = useState<string[]>([]);
