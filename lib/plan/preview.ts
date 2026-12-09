@@ -1,5 +1,5 @@
 import { getMockData } from "@/lib/mock-data";
-import { applySet, toPlanCard, type PlanCard, type PlanSnapshot, type SlotPos } from "@/lib/plan/board";
+import { applySet, planLibrary, toPlanCard, type PlanCard, type PlanSnapshot, type SlotPos } from "@/lib/plan/board";
 import { plannerDayOrder, planWeekOfDate, toIsoDate } from "@/lib/plan/dates";
 import type { ProjectKey } from "@/lib/types";
 import { todayDate } from "@/lib/time";
@@ -27,12 +27,7 @@ export function getPreviewPlanSnapshot(withLibrary: boolean): PlanSnapshot {
   fill("main", main.slice(4), 1);
   fill("mena", Object.values(cards).filter((card) => card.project_key === "mena").map((card) => card.id), 0);
 
-  const library = withLibrary
-    ? Object.values(cards)
-        .filter((card) => !card.is_archived)
-        .sort((a, b) => ((a.created_at || "") < (b.created_at || "") ? 1 : -1))
-        .map((card) => card.id)
-    : [];
+  const library = withLibrary ? planLibrary(Object.values(cards)) : [];
 
   return { slots, cards, library };
 }

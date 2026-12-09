@@ -1,5 +1,6 @@
 import { monthWeeks, planDate, plannerDayOrder, plannerWeekOrder } from "@/lib/plan/dates";
-import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
+import { isReelType } from "@/lib/reels";
+import { ARCHIVE_STATUS_SLUG, type PlannedDay, type PlannedWeek, type ProjectKey } from "@/lib/types";
 
 /*
   Client-side model of the plan. Every slot of the plan is addressed by a string key
@@ -14,12 +15,32 @@ export type PlanCard = {
   thumbnail_url: string | null;
   link: string;
   type_title: string | null;
+  type_slug: string | null;
   project_name: string | null;
   room_zone: string | null;
   status_slug: string | null;
   is_archived: boolean;
   created_at: string | null;
+  /** Set when the reel is already posted (trial or for everyone). */
+  published_at: string | null;
 };
+
+/** In «Корзина»: archived, or the old archive status. */
+export function isTrashCard(card: PlanCard) {
+  return card.is_archived || card.status_slug === ARCHIVE_STATUS_SLUG;
+}
+
+/**
+ * The pool of reels for the plan picker: only reels (no old posts or carousels), not posted yet.
+ * Reels from «Корзина» are there too, after the others. Newest first inside each group.
+ */
+export function planLibrary(cards: PlanCard[]) {
+  const newestFirst = (a: PlanCard, b: PlanCard) => ((a.created_at || "") < (b.created_at || "") ? 1 : -1);
+  const usable = cards.filter((card) => !card.published_at && isReelType({ slug: card.type_slug, title: card.type_title }));
+  const live = usable.filter((card) => !isTrashCard(card)).sort(newestFirst);
+  const trash = usable.filter(isTrashCard).sort(newestFirst);
+  return [...live, ...trash].map((card) => card.id);
+}
 
 export type SlotPos = 0 | 1 | 2;
 
@@ -166,11 +187,13 @@ export function toPlanCard(row: Record<string, unknown>): PlanCard {
     thumbnail_url: text(row.thumbnail_url),
     link: text(row.link) || "",
     type_title: text(firstRelation(row.type)?.title),
+    type_slug: text(firstRelation(row.type)?.slug),
     project_name: text(row.project_name),
     room_zone: text(row.room_zone),
     status_slug: text(firstRelation(row.status)?.slug),
     is_archived: Boolean(row.is_archived),
-    created_at: text(row.created_at)
+    created_at: text(row.created_at),
+    published_at: text(row.published_at)
   };
 }
 

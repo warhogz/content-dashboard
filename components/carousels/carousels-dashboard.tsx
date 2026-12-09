@@ -13,6 +13,7 @@ import { CarouselCreateDialog, CarouselEditor, CarouselStatusManager } from "@/c
 import { ATTENTION_COLOR, CarouselCover, StatusDot, URGENT_COLOR } from "@/components/carousels/carousel-parts";
 import { CarouselTable } from "@/components/carousels/carousel-table";
 import { CarouselViewer } from "@/components/carousels/carousel-viewer";
+import { FeedPostsSection, type FeedPostsData } from "@/components/carousels/feed-posts";
 import { useToast } from "@/components/ui/toast";
 import { CAROUSEL_FLAGS, CAROUSEL_SLUG, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags, plural } from "@/lib/carousels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
@@ -107,7 +108,7 @@ function applyPatch(carousel: CarouselRow, patch: CarouselPatch): CarouselRow {
   return next;
 }
 
-export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData; editable: boolean }) {
+export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPageData; editable: boolean; feed?: FeedPostsData }) {
   const router = useRouter();
   // `push` is stable; the toast object itself changes with every toast and would re-render every card.
   const { push: notify } = useToast();
@@ -813,6 +814,9 @@ export function CarouselsDashboard({ data, editable }: { data: CarouselsPageData
               )}
             </div>
           </section>
+
+          {/* ---------- Posts and carousels from the feed (cards of the format «Карусель или пост») ---------- */}
+          {feed ? <FeedPostsSection data={feed} editable={editable} /> : null}
 
           {/* ---------- Selection bar ---------- */}
           <div

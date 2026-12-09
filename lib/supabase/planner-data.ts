@@ -1,4 +1,4 @@
-import { toPlanCard, slotKey, type PlanCard, type PlanSnapshot, type SlotPos } from "@/lib/plan/board";
+import { planLibrary, toPlanCard, slotKey, type PlanCard, type PlanSnapshot, type SlotPos } from "@/lib/plan/board";
 import { monthKeyFromSortDate } from "@/lib/plan/dates";
 import { getPreviewPlanSnapshot } from "@/lib/plan/preview";
 import { createSupabaseServerClient, hasSupabase } from "@/lib/supabase/server";
@@ -14,7 +14,8 @@ const CARD_SELECT = [
   "room_zone",
   "is_archived",
   "created_at",
-  "type:card_types(title)",
+  "published_at",
+  "type:card_types(title, slug)",
   "status:statuses!cards_status_id_fkey(slug)"
 ].join(", ");
 
@@ -23,7 +24,7 @@ type EntryRow = { plan_week_id: string; card_id: string; day_key: string; role: 
 
 /**
  * The whole plan of both accounts (the account switch is client-side), plus — for the editor —
- * the library of cards that can be planned: everything not in trash and not hidden, of any status.
+ * the library of reels that can be planned (see planLibrary: not posted yet, «Корзина» included, not hidden).
  */
 export async function getPlanSnapshot({ withLibrary }: { withLibrary: boolean }): Promise<PlanSnapshot> {
   if (!hasSupabase()) return getPreviewPlanSnapshot(withLibrary);
@@ -38,7 +39,6 @@ export async function getPlanSnapshot({ withLibrary }: { withLibrary: boolean })
       ? supabase
           .from("cards")
           .select(CARD_SELECT)
-          .not("is_archived", "is", true)
           .not("is_hidden", "is", true)
           .order("created_at", { ascending: false })
       : Promise.resolve({ data: [] as unknown[], error: null })
@@ -49,12 +49,11 @@ export async function getPlanSnapshot({ withLibrary }: { withLibrary: boolean })
   }
 
   const cards: Record<string, PlanCard> = {};
-  const library: string[] = [];
   for (const row of libraryResult.data ?? []) {
     const card = toPlanCard(row as Record<string, unknown>);
     cards[card.id] = card;
-    library.push(card.id);
   }
+  const library = planLibrary(Object.values(cards));
 
   const weeks = new Map<string, WeekRow>();
   for (const row of (weeksResult.data ?? []) as WeekRow[]) weeks.set(row.id, row);

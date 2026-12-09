@@ -3,7 +3,7 @@
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { ArrowUp, Search, X } from "lucide-react";
 import { PlanCover, cardMeta } from "@/components/plan/plan-ui";
-import type { PlanCard, SlotRef } from "@/lib/plan/board";
+import { isTrashCard, type PlanCard, type SlotRef } from "@/lib/plan/board";
 import type { ProjectKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -43,10 +43,14 @@ const LibraryItem = memo(function LibraryItem({
         )}
       >
         <PlanCover card={card} className="aspect-[4/5] w-full" imgClassName="group-hover:scale-[1.06]" />
-        {planned || card.status_slug === "trial" ? (
+        {planned || card.status_slug === "trial" || isTrashCard(card) ? (
           <div className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
             {planned ? <span className="wine rounded-full px-2 py-0.5 text-[10px] font-medium">в плане</span> : null}
-            {card.status_slug === "trial" ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">пробный</span> : null}
+            {isTrashCard(card) ? (
+              <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink-soft)]">из корзины</span>
+            ) : card.status_slug === "trial" ? (
+              <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">пробный</span>
+            ) : null}
           </div>
         ) : null}
         {current ? (

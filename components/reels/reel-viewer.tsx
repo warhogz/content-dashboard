@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PublishSwitch, ReelCover, StateDot } from "@/components/reels/reel-card";
 import { ACCOUNT_LABEL } from "@/components/account-context";
-import { cleanRefUrl, downloadUrl, REEL_STATES, reelStateMeta, refNeedsCleaning, shortDate, stateDate, type ReelState } from "@/lib/reels";
+import { cleanRefUrl, downloadUrl, formatLabel, REEL_STATES, reelStateMeta, refNeedsCleaning, shortDate, stateDate, type ReelState } from "@/lib/reels";
 import { cn } from "@/lib/utils";
 import type { CardTypeRow, ContentCard } from "@/lib/types";
 
@@ -22,15 +22,16 @@ export type ReelActions = {
   copy: (text: string, label: string) => void;
 };
 
-export function StateSwitch({ value, onChange }: { value: ReelState; onChange: (state: ReelState) => void }) {
-  const index = Math.max(0, REEL_STATES.findIndex((state) => state.value === value));
+export function StateSwitch({ value, onChange, states = REEL_STATES }: { value: ReelState; onChange: (state: ReelState) => void; states?: typeof REEL_STATES }) {
+  const index = Math.max(0, states.findIndex((state) => state.value === value));
+  const count = states.length;
   return (
-    <div className="relative grid grid-cols-3 rounded-full bg-[rgba(18,17,19,.05)] p-1" role="radiogroup" aria-label="Статус">
+    <div className="relative grid rounded-full bg-[rgba(18,17,19,.05)] p-1" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Статус">
       <span
         className="absolute bottom-1 top-1 rounded-full bg-white shadow-[0_1px_2px_rgba(18,17,19,.08),0_4px_12px_-4px_rgba(18,17,19,.15)] transition-[left] duration-500 [transition-timing-function:var(--spring)]"
-        style={{ left: `calc(4px + ${index} * (100% - 8px) / 3)`, width: "calc((100% - 8px) / 3)" }}
+        style={{ left: `calc(4px + ${index} * (100% - 8px) / ${count})`, width: `calc((100% - 8px) / ${count})` }}
       />
-      {REEL_STATES.map((state) => {
+      {states.map((state) => {
         const active = state.value === value;
         return (
           <button
@@ -85,6 +86,7 @@ export function ReelViewer({
   state,
   type,
   editable,
+  kind = "reel",
   onClose,
   actions
 }: {
@@ -93,9 +95,12 @@ export function ReelViewer({
   state: ReelState;
   type?: CardTypeRow;
   editable: boolean;
+  /** "post": a post or carousel from the Carousels section — no trial mode. */
+  kind?: "reel" | "post";
   onClose: () => void;
   actions: ReelActions;
 }) {
+  const isPost = kind === "post";
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!card) return null;
 
@@ -152,7 +157,7 @@ export function ReelViewer({
           ) : null}
 
           {/* «Пробный режим» right from the opened reel, also without signing in. */}
-          {state === "ready" && !published ? (
+          {state === "ready" && !published && !isPost ? (
             <button
               type="button"
               onClick={() => actions.setState(card, "trial")}
@@ -167,7 +172,7 @@ export function ReelViewer({
             </button>
           ) : null}
 
-          {trial && !published && !editable ? (
+          {trial && !published && !editable && !isPost ? (
             <button
               type="button"
               onClick={() => actions.setState(card, "ready")}
@@ -194,14 +199,14 @@ export function ReelViewer({
 
           {editable ? (
             <div className="mt-3">
-              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} />
+              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} states={isPost ? REEL_STATES.filter((item) => item.value !== "trial") : REEL_STATES} />
             </div>
           ) : null}
 
           <div className="mt-3 grid grid-cols-3 gap-2">
             <Info label="Аккаунт" value={ACCOUNT_LABEL[card.project_key || "main"]} />
             <Info label="Добавлен" value={card.created_at ? shortDate(card.created_at) : "—"} />
-            <Info label={card.room_zone ? "Зона" : "Формат"} value={card.room_zone || type?.title || "—"} />
+            <Info label={card.room_zone ? "Зона" : "Формат"} value={card.room_zone || formatLabel(type) || "—"} />
           </div>
 
           {card.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{card.notes}</p> : null}

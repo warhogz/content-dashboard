@@ -122,3 +122,13 @@ export function isReelType(type?: { slug?: string | null; title?: string | null 
   if (NOT_REEL_TYPE_SLUGS.has((type.slug || "").toLowerCase())) return false;
   return !NOT_REEL_TYPE_TITLE.test(type.title || "");
 }
+
+/** Format name for people: «Рилс», «YouTube», «Карусель», «Пост». */
+export function formatLabel(type?: { slug?: string | null; title?: string | null } | null) {
+  const slug = (type?.slug || "").toLowerCase();
+  if (slug === "reels") return "Рилс";
+  if (slug === "youtube") return "YouTube";
+  if (slug === "carousel") return "Карусель";
+  if (slug === "post") return "Пост";
+  return type?.title || "";
+}

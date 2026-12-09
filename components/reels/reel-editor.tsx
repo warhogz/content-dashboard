@@ -48,9 +48,9 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
 
 function Segmented<T extends string | boolean>({ value, options, onChange }: { value: T; options: Array<{ value: T; label: string }>; onChange: (value: T) => void }) {
   return (
-    <div className="seg grid w-full grid-cols-2">
+    <div className="seg grid w-full" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((option) => (
-        <button key={String(option.value)} type="button" data-active={value === option.value} onClick={() => onChange(option.value)} className="!h-10 justify-center !px-2">
+        <button key={String(option.value)} type="button" data-active={value === option.value} onClick={() => onChange(option.value)} className="!h-10 justify-center !px-2 text-center leading-[1.1]">
           {option.label}
         </button>
       ))}
@@ -65,6 +65,7 @@ export function ReelEditor({
   statuses,
   types,
   catalogs,
+  defaultFormat = "reel",
   onClose,
   onSaved
 }: {
@@ -74,6 +75,8 @@ export function ReelEditor({
   statuses: StatusRow[];
   types: CardTypeRow[];
   catalogs: PlanMetadataCatalogs;
+  /** Format of a new card: a reel (Reels section) or «Карусель или пост» (Carousels section). */
+  defaultFormat?: "reel" | "post";
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -96,9 +99,26 @@ export function ReelEditor({
   const [publishedDay, setPublishedDay] = useState(originalPublishedDay);
   const [uploading, setUploading] = useState(false);
 
-  const typeId = card?.type_id || types.find((type) => type.slug === "reels")?.id || types[0]?.id || "";
-  // Only video formats: Carousel and Post belong to the old feed (a card that already has one keeps it).
-  const formatTypes = types.filter((type) => isReelType(type) || type.id === typeId);
+  // Three formats: «Рилс», «YouTube» (shown in Reels) and «Карусель или пост» (shown in Carousels, at the bottom).
+  // Old Post cards count as «Карусель или пост»; a card with another old format keeps it as an extra choice.
+  const formats = useMemo(() => {
+    const current = card ? types.find((type) => type.id === card.type_id) : undefined;
+    const reels = types.find((type) => type.slug === "reels");
+    const youtube = types.find((type) => type.slug === "youtube");
+    const post = current && !isReelType(current) ? current : types.find((type) => type.slug === "carousel") ?? types.find((type) => type.slug === "post");
+    const list = [
+      reels ? { value: reels.id, label: "Рилс" } : null,
+      youtube ? { value: youtube.id, label: "YouTube" } : null,
+      post ? { value: post.id, label: "Карусель или пост" } : null
+    ].filter((item): item is { value: string; label: string } => Boolean(item));
+    if (current && !list.some((item) => item.value === current.id)) list.push({ value: current.id, label: current.title });
+    return { list, postId: post?.id };
+  }, [card, types]);
+  const [typeId, setTypeId] = useState(
+    card?.type_id || (defaultFormat === "post" ? formats.postId : undefined) || types.find((type) => type.slug === "reels")?.id || types[0]?.id || ""
+  );
+  const isPost = !isReelType(types.find((type) => type.id === typeId));
+  const wasPost = card ? !isReelType(types.find((type) => type.id === card.type_id)) : defaultFormat === "post";
   const statusId = (slug: string) => statuses.find((status) => status.slug === slug)?.id;
 
   function tidyRef(value: string) {
@@ -130,8 +150,10 @@ export function ReelEditor({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const chosenStatus = statusId(trial ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG) || card?.status_id || statuses[0]?.id || "";
+    // Posts and carousels have no trial mode.
+    const chosenStatus = statusId(trial && !isPost ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG) || card?.status_id || statuses[0]?.id || "";
     form.set("status_id", chosenStatus);
+    form.set("type_id", typeId);
     form.set("project_key", projectKey);
     form.set("thumbnail_url", thumbnail);
     form.set("ref_url", cleanRefUrl(ref));
@@ -147,7 +169,11 @@ export function ReelEditor({
         toast.push({ title: "Не сохранилось", description: result.message });
         return;
       }
-      toast.push({ title: card ? "Сохранено" : "Ролик добавлен" });
+      const moved = isPost !== wasPost;
+      toast.push({
+        title: card ? "Сохранено" : isPost ? "Пост добавлен" : "Ролик добавлен",
+        description: moved ? (isPost ? "Теперь он в разделе «Карусели», внизу" : "Теперь он в разделе «Рилс»") : undefined
+      });
       onSaved();
     });
   }
@@ -156,7 +182,7 @@ export function ReelEditor({
     <Sheet
       open={open}
       onClose={onClose}
-      title={card ? "Редактировать ролик" : "Новый ролик"}
+      title={wasPost ? (card ? "Пост или карусель" : "Новый пост или карусель") : card ? "Редактировать ролик" : "Новый ролик"}
       footer={
         <div className="flex gap-2">
           <Button variant="secondary" size="lg" className="flex-1" onClick={onClose}>
@@ -223,25 +249,36 @@ export function ReelEditor({
           />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
+        {formats.list.length > 1 ? (
+          <Field
+            label="Формат"
+            hint={isPost !== wasPost ? (isPost ? "После сохранения карточка переедет в раздел «Карусели», вниз" : "После сохранения карточка переедет в раздел «Рилс»") : undefined}
+          >
+            <Segmented value={typeId} onChange={setTypeId} options={formats.list} />
+          </Field>
+        ) : null}
+
+        <div className={isPost ? "grid gap-3" : "grid grid-cols-2 gap-3"}>
           <Field label="Аккаунт">
             <Segmented value={projectKey} onChange={setProjectKey} options={(["main", "mena"] as ProjectKey[]).map((key) => ({ value: key, label: ACCOUNT_LABEL[key] }))} />
           </Field>
-          <Field label="Статус">
-            <Segmented
-              value={trial}
-              onChange={setTrial}
-              options={[
-                { value: false, label: "Готов" },
-                { value: true, label: "Пробный" }
-              ]}
-            />
-          </Field>
+          {!isPost ? (
+            <Field label="Статус">
+              <Segmented
+                value={trial}
+                onChange={setTrial}
+                options={[
+                  { value: false, label: "Готов" },
+                  { value: true, label: "Пробный" }
+                ]}
+              />
+            </Field>
+          ) : null}
         </div>
 
         <Field
-          label={trial ? "Дата, когда выложили пробно" : "Дата публикации"}
-          hint={publishedDay ? "Можно поменять, если отметили не в тот день" : "Пусто — ролик ещё не выложен"}
+          label={trial && !isPost ? "Дата, когда выложили пробно" : "Дата публикации"}
+          hint={publishedDay ? "Можно поменять, если отметили не в тот день" : isPost ? "Пусто — ещё не выложен" : "Пусто — ролик ещё не выложен"}
         >
           <div className="flex items-center gap-2">
             <input
@@ -281,20 +318,6 @@ export function ReelEditor({
             ))}
           </datalist>
         </div>
-
-        {formatTypes.length > 1 ? (
-          <Field label="Формат">
-            <select name="type_id" defaultValue={typeId} className="field">
-              {formatTypes.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.title}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : (
-          <input type="hidden" name="type_id" value={typeId} />
-        )}
 
         <Field label="Заметка">
           <textarea name="notes" defaultValue={card?.notes || ""} className="field" placeholder="Видно в карточке ролика" />
