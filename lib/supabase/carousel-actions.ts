@@ -363,3 +363,56 @@ export async function deleteCarouselStatusAction(id: string): Promise<ActionResu
   refresh();
   return { ok: true, message: "Статус удалён" };
 }
+
+/**
+ * «Опубликована» and «Пробный режим» from the opened carousel. By the owner's choice, like the same
+ * marks on reels, they work without signing in, so this touches only the status (Готово ↔ Опубликовано)
+ * and the «trial» label.
+ */
+export async function setCarouselMarksAction(id: string, change: { published?: boolean; trial?: boolean }): Promise<ActionResult<CarouselRow>> {
+  if (!hasSupabase()) return fail("Supabase не настроен: в локальном просмотре изменение не сохраняется");
+  const supabase = createSupabaseServiceClient();
+  if (!supabase) return fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("Карусель не найдена");
+
+  const { data: existing } = await supabase.from("carousels").select("status_id, flags, published_at, ready_at, is_archived").eq("id", id).maybeSingle();
+  if (!existing) return fail("Карусель не найдена");
+  if (existing.is_archived) return fail("Карусель в архиве");
+
+  const values: Record<string, unknown> = {};
+  let newStatus: CarouselStatusRow | null = null;
+
+  if (typeof change.published === "boolean") {
+    const { data: statuses } = await supabase.from("carousel_statuses").select("*");
+    const target = (statuses as CarouselStatusRow[] | null)?.find((status) => status.slug === (change.published ? CAROUSEL_SLUG.published : CAROUSEL_SLUG.ready));
+    if (!target) return fail(change.published ? "Нет статуса «Опубликовано»" : "Нет статуса «Готово»");
+    if (target.id !== existing.status_id) {
+      newStatus = target;
+      values.status_id = target.id;
+      values.status_changed_at = new Date().toISOString();
+    }
+    values.published_at = change.published ? today() : null;
+    if (!change.published && !existing.ready_at) values.ready_at = today();
+  }
+
+  if (typeof change.trial === "boolean") {
+    const flags = normalizeFlags(existing.flags).filter((flag) => flag !== "trial");
+    values.flags = normalizeFlags(change.trial ? ["trial", ...flags] : flags);
+  }
+
+  if (!Object.keys(values).length) return fail("Нечего менять");
+  const { data, error } = await supabase.from("carousels").update(values).eq("id", id).select("*").single();
+  if (error) return fail(error.message);
+  if (newStatus) await supabase.from("carousel_status_events").insert({ carousel_id: id, status_id: newStatus.id, status_title: newStatus.title });
+
+  refresh();
+  const message =
+    typeof change.published === "boolean"
+      ? change.published
+        ? "Отмечено: опубликована"
+        : "Отметка снята"
+      : change.trial
+        ? "Теперь в «Пробном режиме»"
+        : "Убрано из пробного режима";
+  return { ok: true, message, data: data as CarouselRow };
+}

@@ -150,8 +150,7 @@ export function ReelEditor({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    // Posts and carousels have no trial mode.
-    const chosenStatus = statusId(trial && !isPost ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG) || card?.status_id || statuses[0]?.id || "";
+    const chosenStatus = statusId(trial ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG) || card?.status_id || statuses[0]?.id || "";
     form.set("status_id", chosenStatus);
     form.set("type_id", typeId);
     form.set("project_key", projectKey);
@@ -258,26 +257,24 @@ export function ReelEditor({
           </Field>
         ) : null}
 
-        <div className={isPost ? "grid gap-3" : "grid grid-cols-2 gap-3"}>
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Аккаунт">
             <Segmented value={projectKey} onChange={setProjectKey} options={(["main", "mena"] as ProjectKey[]).map((key) => ({ value: key, label: ACCOUNT_LABEL[key] }))} />
           </Field>
-          {!isPost ? (
-            <Field label="Статус">
-              <Segmented
-                value={trial}
-                onChange={setTrial}
-                options={[
-                  { value: false, label: "Готов" },
-                  { value: true, label: "Пробный" }
-                ]}
-              />
-            </Field>
-          ) : null}
+          <Field label="Статус">
+            <Segmented
+              value={trial}
+              onChange={setTrial}
+              options={[
+                { value: false, label: "Готов" },
+                { value: true, label: "Пробный" }
+              ]}
+            />
+          </Field>
         </div>
 
         <Field
-          label={trial && !isPost ? "Дата, когда выложили пробно" : "Дата публикации"}
+          label={trial ? "Дата, когда выложили пробно" : "Дата публикации"}
           hint={publishedDay ? "Можно поменять, если отметили не в тот день" : isPost ? "Пусто — ещё не выложен" : "Пусто — ролик ещё не выложен"}
         >
           <div className="flex items-center gap-2">

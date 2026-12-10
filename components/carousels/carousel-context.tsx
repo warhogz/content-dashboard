@@ -13,6 +13,8 @@ export type CarouselStore = {
   labels: string[];
   now: Date;
   update: (id: string, patch: CarouselPatch) => Promise<boolean>;
+  /** «Опубликована» / «Пробный режим»: work without signing in. */
+  marks: (carousel: CarouselRow, change: { published?: boolean; trial?: boolean }) => Promise<boolean>;
   open: (carousel: CarouselRow) => void;
   edit: (carousel: CarouselRow) => void;
   uploadImage: (file: File) => Promise<string | null>;

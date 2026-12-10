@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, ArrowUpRight, Eye, EyeOff, FileText, FolderOpen, Instagram, Pencil, PenTool, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowUpRight, Eye, EyeOff, FileText, FlaskConical, FolderOpen, Instagram, Pencil, PenTool, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselQuickEdit } from "@/components/carousels/carousel-card";
 import { ATTENTION_COLOR, CarouselCover, FlagChip, StatusDot } from "@/components/carousels/carousel-parts";
@@ -58,12 +58,11 @@ export function CarouselViewer({
   const publishedStatus = store.statuses.find((item) => item.slug === CAROUSEL_SLUG.published);
   const readyStatus = store.statuses.find((item) => item.slug === CAROUSEL_SLUG.ready);
   const isPublished = Boolean(publishedStatus && carousel.status_id === publishedStatus.id);
+  const trial = carousel.flags.includes("trial");
 
-  // The switch moves the carousel to "Опубликовано" (the date is filled in by the server) and back to "Готово".
+  // The switch moves the carousel to «Опубликовано» and back to «Готово». Works without signing in, like on reels.
   const togglePublished = () => {
-    if (!publishedStatus) return;
-    const target = isPublished ? readyStatus?.id : publishedStatus.id;
-    if (target) store.update(carousel.id, { status_id: target });
+    if (publishedStatus) store.marks(carousel, { published: !isPublished });
   };
 
   return (
@@ -94,19 +93,29 @@ export function CarouselViewer({
             {carousel.project ? <span className="display-sub">{carousel.project}</span> : null}
           </h2>
 
-          {store.editable && publishedStatus ? (
+          {publishedStatus && !carousel.is_archived ? (
             <div
               role="presentation"
               onClick={togglePublished}
               className={cn(
                 "mt-5 flex h-[68px] w-full cursor-pointer select-none items-center gap-3 rounded-[24px] pl-5 pr-3.5 text-left transition-all duration-300 sm:mt-7 sm:h-[72px]",
-                isPublished ? "bg-[linear-gradient(135deg,rgba(110,38,57,.07),rgba(196,107,127,.12))] shadow-[inset_0_0_0_1px_rgba(110,38,57,.18)]" : "bg-white shadow-[inset_0_0_0_1px_var(--hair)]"
+                isPublished
+                  ? trial
+                    ? "bg-[linear-gradient(135deg,rgba(222,138,69,.08),rgba(241,174,116,.16))] shadow-[inset_0_0_0_1px_rgba(201,105,42,.22)]"
+                    : "bg-[linear-gradient(135deg,rgba(47,125,79,.07),rgba(109,191,139,.14))] shadow-[inset_0_0_0_1px_rgba(47,125,79,.2)]"
+                  : "bg-white shadow-[inset_0_0_0_1px_var(--hair)]"
               )}
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-medium">{isPublished ? "Опубликована" : "Не опубликована"}</span>
-                <span className={cn("mt-0.5 block truncate text-[12px]", isPublished ? "text-[var(--wine)]" : "text-[var(--ink-soft)]")}>
-                  {isPublished ? `${carousel.published_at ? `вышла ${formatShortDate(carousel.published_at)} · ` : ""}нажми, чтобы вернуть в «${readyStatus?.title || "Готово"}»` : "нажми, когда выложишь в Instagram"}
+                <span className="block text-[16px] font-medium">
+                  {trial ? (isPublished ? "Выложена пробно" : "Ещё не выложена пробно") : isPublished ? "Опубликована" : "Не опубликована"}
+                </span>
+                <span className={cn("mt-0.5 block truncate text-[12px]", isPublished ? (trial ? "text-[#b8632a]" : "text-[var(--pub)]") : "text-[var(--ink-soft)]")}>
+                  {isPublished
+                    ? `${carousel.published_at ? `вышла ${formatShortDate(carousel.published_at)} · ` : ""}нажми, чтобы снять`
+                    : trial
+                      ? "нажми, когда выложишь пробно"
+                      : "нажми, когда выложишь в Instagram"}
                 </span>
               </span>
               <button
@@ -118,9 +127,50 @@ export function CarouselViewer({
                   event.stopPropagation();
                   togglePublished();
                 }}
-                className="switch switch-lg"
+                className={cn("switch switch-lg", trial && "switch-trial")}
               />
             </div>
+          ) : null}
+
+          {/* «Пробный режим», also without signing in. */}
+          {!carousel.is_archived && !isPublished && !trial ? (
+            <button
+              type="button"
+              onClick={() => store.marks(carousel, { trial: true })}
+              className="mt-2 flex h-12 w-full items-center gap-2.5 rounded-[18px] bg-[linear-gradient(135deg,rgba(222,138,69,.07),rgba(241,174,116,.15))] px-4 text-left text-[13px] shadow-[inset_0_0_0_1px_rgba(201,105,42,.2)] transition hover:shadow-[inset_0_0_0_1px_rgba(201,105,42,.36)] active:scale-[.99]"
+            >
+              <FlaskConical className="h-4 w-4 shrink-0 text-[#b8632a]" />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">В пробный режим</span>
+                <span className="text-[var(--ink-soft)]"> · сначала выложим пробно</span>
+              </span>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-soft)]" />
+            </button>
+          ) : null}
+
+          {trial && !isPublished ? (
+            <button
+              type="button"
+              onClick={() => store.marks(carousel, { trial: false })}
+              className="mt-1 inline-flex h-10 items-center gap-2 self-start rounded-full px-2 text-[13px] text-[var(--ink-soft)] transition hover:text-[var(--ink)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Убрать из пробного режима
+            </button>
+          ) : null}
+
+          {trial && isPublished ? (
+            <button
+              type="button"
+              onClick={() => store.marks(carousel, { trial: false })}
+              className="mt-2 flex h-12 w-full items-center gap-2.5 rounded-[18px] bg-white px-4 text-left text-[13px] shadow-[inset_0_0_0_1px_var(--hair)] transition hover:shadow-[inset_0_0_0_1px_var(--hair-strong)] active:scale-[.99]"
+            >
+              <Send className="h-4 w-4 shrink-0 text-[var(--pub)]" />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">Показали всем подписчикам</span>
+                <span className="text-[var(--ink-soft)]"> · станет «Опубликована»</span>
+              </span>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--ink-soft)]" />
+            </button>
           ) : null}
 
           {store.editable ? (

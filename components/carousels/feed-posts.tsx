@@ -8,13 +8,14 @@ import { ReelCover } from "@/components/reels/reel-card";
 import { ReelEditor } from "@/components/reels/reel-editor";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { useToast } from "@/components/ui/toast";
-import { formatLabel, isReelType, READY_STATUS_SLUG, reelState, shortDate, type ReelState } from "@/lib/reels";
+import { formatLabel, isReelType, READY_STATUS_SLUG, reelState, shortDate, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
 import {
   deleteCardAction,
   duplicateCardAction,
   setReelPublishedAction,
   setReelRefAction,
   setReelStateAction,
+  setReelTrialAction,
   toggleCardHiddenAction,
   toggleCardPinnedAction
 } from "@/lib/supabase/card-actions";
@@ -41,7 +42,7 @@ function ts(value: string | null | undefined) {
   return Number.isFinite(time) ? time : 0;
 }
 
-const PostTile = memo(function PostTile({ card, type, index, onOpen }: { card: ContentCard; type?: CardTypeRow; index: number; onOpen: (card: ContentCard) => void }) {
+const PostTile = memo(function PostTile({ card, type, index, trial, onOpen }: { card: ContentCard; type?: CardTypeRow; index: number; trial: boolean; onOpen: (card: ContentCard) => void }) {
   const published = Boolean(card.published_at);
   return (
     <button
@@ -55,9 +56,9 @@ const PostTile = memo(function PostTile({ card, type, index, onOpen }: { card: C
       <span className="frost absolute left-2 top-2 inline-flex h-6 items-center rounded-full px-2 text-[11px] font-medium">{formatLabel(type) || "Пост"}</span>
       <div className="frost absolute inset-x-1.5 bottom-1.5 rounded-[14px] px-2.5 py-2 sm:inset-x-2 sm:bottom-2 sm:rounded-[16px]">
         <div className="line-clamp-2 text-[13px] font-medium leading-tight sm:text-[14px]">{card.title}</div>
-        <div className={cn("mt-0.5 flex items-center gap-1.5 text-[11px] sm:text-[12px]", published ? "text-[var(--pub)]" : "text-[var(--ink-soft)]")}>
-          <span className={cn("h-[6px] w-[6px] shrink-0 rounded-full", published ? "bg-[var(--pub-2)]" : "bg-[rgba(18,17,19,.22)]")} />
-          {published ? `выложен ${shortDate(card.published_at)}` : "не выложен"}
+        <div className={cn("mt-0.5 flex items-center gap-1.5 text-[11px] sm:text-[12px]", trial ? "text-[#b8632a]" : published ? "text-[var(--pub)]" : "text-[var(--ink-soft)]")}>
+          <span className={cn("h-[6px] w-[6px] shrink-0 rounded-full", trial ? "bg-[#e58c4c]" : published ? "bg-[var(--pub-2)]" : "bg-[rgba(18,17,19,.22)]")} />
+          {trial ? (published ? `пробно ${shortDate(card.published_at)}` : "пробный режим") : published ? `выложен ${shortDate(card.published_at)}` : "не выложен"}
         </div>
       </div>
     </button>
@@ -122,7 +123,11 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
         run(card, { published_at: next ? new Date().toISOString() : null }, () => setReelPublishedAction(card.id, next), next ? "Отмечено: выложен" : "Отметка снята");
       },
       setState: (card, state: ReelState) => {
-        if (!editable || state === "trial" || stateOf(card) === state) return;
+        const current = stateOf(card);
+        if (current === state) return;
+        // Without sign-in a post can only move between «Готов» and «Пробный режим», as reels do.
+        const trashMove = state === "trash" || current === "trash";
+        if (trashMove && !editable) return;
         const nowIso = new Date().toISOString();
         const change: Partial<ContentCard> =
           state === "trash"
@@ -131,9 +136,15 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
                 is_archived: false,
                 archived_at: null,
                 archived_from_status_id: null,
-                status_id: data.statuses.find((status) => status.slug === READY_STATUS_SLUG)?.id ?? card.status_id
+                status_id: data.statuses.find((status) => status.slug === (state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG))?.id ?? card.status_id
               };
-        run(card, change, () => setReelStateAction(card.id, state), state === "trash" ? "Перенесено в корзину" : "Возвращено из корзины");
+        const save = () => (editable ? setReelStateAction(card.id, state) : setReelTrialAction(card.id, state === "trial"));
+        run(
+          card,
+          change,
+          save,
+          state === "trash" ? "Перенесено в корзину" : current === "trash" ? "Возвращено из корзины" : state === "trial" ? "Теперь в «Пробном режиме»" : "Теперь «Готов к публикации»"
+        );
       },
       edit: (card) => {
         setOpenId(null);
@@ -199,7 +210,7 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
       {visible.length ? (
         <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
           {visible.map((card, index) => (
-            <PostTile key={card.id} card={card} type={typeById.get(card.type_id) ?? card.type} index={index} onOpen={openCard} />
+            <PostTile key={card.id} card={card} type={typeById.get(card.type_id) ?? card.type} index={index} trial={stateOf(card) === "trial"} onOpen={openCard} />
           ))}
         </div>
       ) : (

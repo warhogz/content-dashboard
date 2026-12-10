@@ -547,13 +547,13 @@ export const AGENT_TOOLS: AgentTool[] = [
         },
         card_states: {
           ready: "Готов к публикации",
-          trial: "Пробный режим (только для Рилс и YouTube)",
+          trial: "Пробный режим (Рилс, YouTube и посты)",
           trash: "Корзина — так карточка «удаляется», её можно вернуть"
         },
         cards_count: counts,
         carousel_statuses: statuses.map((item) => item.title),
         carousels:
-          "System Carousels — пронумерованные карусели вверху раздела «Карусели» (list_carousels, update_carousel). Статус только «Не готово» или «Готово» («Опубликовано» — когда вышла). Чего ждём — плашками: flags / add_flags / remove_flags, можно несколько, можно свой текст («ждём текст от Ксюши»).",
+          "System Carousels — пронумерованные карусели вверху раздела «Карусели» (list_carousels, update_carousel). Статус только «Не готово» или «Готово» («Опубликовано» — когда вышла). Чего ждём — плашками: flags / add_flags / remove_flags, можно несколько, можно свой текст («ждём текст от Ксюши»). Пробный режим — плашка trial; «Опубликована» — статус «Опубликовано».",
         carousel_labels: CAROUSEL_FLAGS.map((item) => item.label),
         carousels_count: (carousels ?? []).length,
         catalogs,
@@ -627,7 +627,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
     run: async (args) => {
       const format = text(args, "format") || "reels";
-      const trial = flag(args, "trial") && format !== "post";
+      const trial = flag(args, "trial");
       const title = text(args, "title", true);
       const link = text(args, "dropbox_link", true);
       expectOk(
@@ -664,7 +664,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       const format = has(args, "format") ? text(args, "format") : String(formatOf(row));
       const typeId = has(args, "format") ? await typeIdFor(format) : row.type_id;
       // Posts have no trial mode: a trial reel that becomes a post is set to «Готов».
-      const statusId = format === "post" && one(row.status)?.slug === TRIAL_STATUS_SLUG ? await statusIdFor(READY_STATUS_SLUG) : row.status_id;
+      const statusId = row.status_id;
       const pick = (key: string, column: string) => (has(args, key) ? text(args, key) : ((row[column] as string | null) ?? ""));
       const pickFlag = (key: string, column: string) => (has(args, key) ? flag(args, key) : Boolean(row[column]));
       expectOk(
@@ -698,7 +698,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "set_card_state",
     title: "Статус: Готов / Пробный / Корзина",
-    description: "ready — «Готов к публикации», trial — «Пробный режим» (только Рилс и YouTube), trash — в корзину (это и есть удаление; вернуть — ready).",
+    description: "ready — «Готов к публикации», trial — «Пробный режим», trash — в корзину (это и есть удаление; вернуть — ready).",
     inputSchema: {
       type: "object",
       properties: { id: ID, state: { type: "string", enum: ["ready", "trial", "trash"] } },
@@ -708,7 +708,6 @@ export const AGENT_TOOLS: AgentTool[] = [
       const row = await loadCard(text(args, "id", true));
       const state = text(args, "state", true);
       if (!["ready", "trial", "trash"].includes(state)) throw new ToolError("state: ready, trial или trash");
-      if (state === "trial" && formatOf(row) === "post") throw new ToolError("У постов и каруселей нет пробного режима");
       const result = expectOk(await setReelStateAction(row.id, state as "ready" | "trial" | "trash"));
       return { ok: true, message: result.message, card: cardView(await loadCard(row.id)) };
     }

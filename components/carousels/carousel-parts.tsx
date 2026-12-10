@@ -175,6 +175,7 @@ export function FlagPicker({ flags, known, onChange }: { flags: CarouselFlag[]; 
 // Ring color for a card that needs attention: urgent is red, any other mark is amber.
 export function attentionColor(flags: CarouselFlag[]) {
   if (flags.includes("urgent")) return URGENT_COLOR;
-  if (flags.length) return ATTENTION_COLOR;
+  // «пробный режим» is a state, not something the carousel is waiting for.
+  if (flags.some((flag) => flag !== "trial")) return ATTENTION_COLOR;
   return null;
 }

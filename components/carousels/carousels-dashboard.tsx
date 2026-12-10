@@ -26,6 +26,7 @@ import {
   deleteCarouselStatusAction,
   moveCarouselStatusAction,
   saveCarouselStatusAction,
+  setCarouselMarksAction,
   updateCarouselAction,
   type CarouselPatch
 } from "@/lib/supabase/carousel-actions";
@@ -195,6 +196,41 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
     [data.isPreview, router, statusById, notify]
   );
 
+  // «Опубликована» / «Пробный режим»: like on reels, these two work without signing in.
+  const marks = useCallback(
+    async (carousel: CarouselRow, change: { published?: boolean; trial?: boolean }) => {
+      const before = carouselsRef.current.find((item) => item.id === carousel.id);
+      if (!before) return false;
+      const next: CarouselRow = { ...before };
+      if (typeof change.published === "boolean") {
+        const status = statuses.find((item) => item.slug === (change.published ? CAROUSEL_SLUG.published : CAROUSEL_SLUG.ready));
+        if (status) next.status_id = status.id;
+        next.published_at = change.published ? new Date().toISOString().slice(0, 10) : null;
+      }
+      if (typeof change.trial === "boolean") {
+        const flags = before.flags.filter((flag) => flag !== "trial");
+        next.flags = normalizeFlags(change.trial ? ["trial", ...flags] : flags);
+      }
+      setCarousels((current) => current.map((item) => (item.id === carousel.id ? next : item)));
+
+      if (data.isPreview) {
+        notify({ title: "Локальный просмотр", description: "База не подключена, изменения не сохраняются." });
+        return true;
+      }
+      const res = await setCarouselMarksAction(carousel.id, change);
+      if (!res.ok) {
+        setCarousels((current) => current.map((item) => (item.id === carousel.id ? before : item)));
+        notify({ title: "Не сохранилось", description: res.message });
+        return false;
+      }
+      if (res.data) setCarousels((current) => current.map((item) => (item.id === carousel.id ? { ...res.data!, flags: normalizeFlags(res.data!.flags) } : item)));
+      notify({ title: res.message });
+      router.refresh();
+      return true;
+    },
+    [data.isPreview, router, statuses, notify]
+  );
+
   const uploadImage = useCallback(
     async (file: File) => {
       if (!supabase) {
@@ -225,6 +261,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       labels,
       now,
       update,
+      marks,
       open: (carousel) => {
         setOpenId(carousel.id);
         setLastOpenId(carousel.id);
@@ -235,7 +272,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       },
       uploadImage
     }),
-    [editable, statuses, statusById, events, labels, now, update, uploadImage]
+    [editable, statuses, statusById, events, labels, now, update, marks, uploadImage]
   );
 
   const createCarousel = async (input: { number: number; title: string; status_id: string }) => {

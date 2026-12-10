@@ -21,6 +21,7 @@ export const DEFAULT_CAROUSEL_STATUSES: Array<Pick<CarouselStatusRow, "title" | 
 
 export const CAROUSEL_FLAGS: Array<{ value: CarouselFlag; label: string; color: string }> = [
   { value: "urgent", label: "срочно", color: "#ef4444" },
+  { value: "trial", label: "пробный режим", color: "#b8632a" },
   { value: "need_text", label: "нужен текст", color: "#f97316" },
   { value: "waiting_review", label: "ждём проверки", color: "#eab308" },
   { value: "no_photos", label: "нет фото / рендеров", color: "#f97316" },

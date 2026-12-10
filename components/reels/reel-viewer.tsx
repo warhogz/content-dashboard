@@ -198,12 +198,11 @@ export function ReelViewer({
   state: ReelState;
   type?: CardTypeRow;
   editable: boolean;
-  /** "post": a post or carousel from the Carousels section — no trial mode. */
+  /** "post": a post or carousel from the Carousels section. */
   kind?: "reel" | "post";
   onClose: () => void;
   actions: ReelActions;
 }) {
-  const isPost = kind === "post";
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!card) return null;
 
@@ -258,7 +257,7 @@ export function ReelViewer({
           ) : null}
 
           {/* «Пробный режим» right from the opened reel, also without signing in. */}
-          {state === "ready" && !published && !isPost ? (
+          {state === "ready" && !published ? (
             <button
               type="button"
               onClick={() => actions.setState(card, "trial")}
@@ -273,7 +272,7 @@ export function ReelViewer({
             </button>
           ) : null}
 
-          {trial && !published && !editable && !isPost ? (
+          {trial && !published && !editable ? (
             <button
               type="button"
               onClick={() => actions.setState(card, "ready")}
@@ -300,7 +299,7 @@ export function ReelViewer({
 
           {editable ? (
             <div className="mt-3">
-              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} states={isPost ? REEL_STATES.filter((item) => item.value !== "trial") : REEL_STATES} />
+              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} states={REEL_STATES} />
             </div>
           ) : null}
 
