@@ -19,6 +19,9 @@ export default async function SettingsPage() {
         Настройки
         <span className="display-sub mt-1 text-[24px] tracking-[-0.035em] sm:text-[44px] lg:text-[52px] lg:tracking-[-0.045em]">списки для плана и форматы роликов</span>
       </h1>
+      <a href="/admin/agents" className="chip rv mt-6 inline-flex" style={{ "--i": 3 } as React.CSSProperties}>
+        ИИ-агенты: подключить Claude или ChatGPT →
+      </a>
       <div className="rv mt-8 grid gap-3 sm:mt-10 sm:gap-4" style={{ "--i": 4 } as React.CSSProperties}>
         <PlanMetadataManager catalogs={catalogs} />
         <TypeManager types={types} />

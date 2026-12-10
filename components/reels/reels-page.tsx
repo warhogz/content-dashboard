@@ -13,7 +13,7 @@ import { useCountUp } from "@/components/use-count-up";
 import { ReelCard, ReelCover } from "@/components/reels/reel-card";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { ReelEditor } from "@/components/reels/reel-editor";
-import { deleteCardAction, duplicateCardAction, setReelPublishedAction, setReelStateAction, setReelTrialAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
+import { deleteCardAction, duplicateCardAction, setReelPublishedAction, setReelRefAction, setReelStateAction, setReelTrialAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
 import { isNewReel, isReelType, NEW_FOR_DAYS, READY_STATUS_SLUG, reelState, sortReels, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { upcomingPlanWeek } from "@/lib/plan/week";
@@ -324,6 +324,7 @@ export function ReelsPage({
         if (result.ok) setItems((prev) => prev.filter((item) => item.id !== card.id));
         toast.push({ title: result.ok ? "Удалено" : "Не получилось", description: result.ok ? undefined : result.message });
       },
+      setRef: (card, url) => run(card, { ref_url: url || null }, () => setReelRefAction(card.id, url), url ? "Ссылка на REF сохранена" : "Ссылка на REF убрана"),
       copy: (text, label) => {
         navigator.clipboard?.writeText(text).then(
           () => toast.push({ title: label }),

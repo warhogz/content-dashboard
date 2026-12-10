@@ -1,9 +1,10 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prepareStoredCovers, removeStoredCoversIfUnused } from "@/lib/cover-store.server";
-import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
 import { ARCHIVE_STATUS_SLUG, type CardAspectRatio, type CardCropMode, type ProjectKey } from "@/lib/types";
 
@@ -33,9 +34,7 @@ function extractThumbnailStoragePath(thumbnailUrl: string | null | undefined) {
 // Writes need a signed-in user; the service client is used only after that check.
 async function getService() {
   if (!hasSupabase()) return null;
-  const session = await createSupabaseServerClient();
-  const { data } = (await session?.auth.getUser()) ?? { data: { user: null } };
-  if (!data.user) return null;
+  if (!(await canEdit())) return null;
   return createSupabaseServiceClient();
 }
 
@@ -457,4 +456,22 @@ export async function setReelPublishedAction(id: string, published: boolean): Pr
   if (isMissingColumn(error)) return fail("Сначала нужно запустить supabase/redesign-reels.sql");
   if (error) return fail(error.message);
   return { ok: true, message: published ? "Отмечено как опубликованное" : "Отметка снята", published_at: publishedAt };
+}
+
+// The REF link from the opened reel. Like the «Опубликовано» mark it works without signing in,
+// so it can only touch this one field, and only with a web link.
+export async function setReelRefAction(id: string, value: string): Promise<ActionResult & { ref_url?: string | null }> {
+  if (!hasSupabase()) return fail("Supabase не настроен: в локальном просмотре ссылка не сохраняется");
+  const supabase = createSupabaseServiceClient();
+  if (!supabase) return fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("ID not found");
+
+  const refUrl = cleanRefUrl(String(value || "")) || null;
+  if (refUrl && (refUrl.length > 500 || !/^https?:\/\/[^\s]+\.[^\s]+$/i.test(refUrl))) return fail("Это не похоже на ссылку");
+
+  const { error } = await supabase.from("cards").update({ ref_url: refUrl }).eq("id", id);
+  if (isMissingColumn(error)) return fail("Сначала нужно запустить supabase/redesign-reels.sql");
+  if (error) return fail(error.message);
+  await refreshAll();
+  return { ok: true, message: refUrl ? "Ссылка на REF сохранена" : "Ссылка на REF убрана", ref_url: refUrl };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { type BloggerStatusColor, type MediaAudienceType, type MediaOutletRow } from "@/lib/types";
@@ -27,8 +28,10 @@ function extractThumbnailStoragePath(thumbnailUrl: string | null | undefined) {
   }
 }
 
+// Changes need a signed-in admin (or an agent with a key); the write itself goes through the service client.
 async function getService() {
   if (!hasSupabase()) return null;
+  if (!(await canEdit())) return null;
   return createSupabaseServiceClient();
 }
 
@@ -103,7 +106,7 @@ async function loadExistingOutlet(
 
 export async function upsertMediaOutletAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase не настроен");
+  if (!supabase) return fail("Нужно войти на сайт (или Supabase не настроен)");
 
   const id = String(formData.get("id") || "");
 
@@ -158,7 +161,7 @@ export async function upsertMediaOutletAction(formData: FormData): Promise<Actio
 
 export async function deleteMediaOutletAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase не настроен");
+  if (!supabase) return fail("Нужно войти на сайт (или Supabase не настроен)");
 
   const id = String(formData.get("id") || "");
   if (!id) return fail("Не найден ID");

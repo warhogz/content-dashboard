@@ -1,8 +1,9 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { DEFAULT_PLAN_METADATA_CATALOGS, mergeCatalogValues, normalizePlanMetadataCatalogs } from "@/lib/plan/catalogs";
-import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { PLAN_METADATA_CATALOGS_KEY } from "@/lib/supabase/plan-catalogs";
 import { PlanMetadataCatalogKind } from "@/lib/types";
 
@@ -19,9 +20,7 @@ function fail(message: string): ActionResult {
 // Changes need a signed-in user; the write itself goes through the service client.
 async function getService() {
   if (!hasSupabase()) return null;
-  const session = await createSupabaseServerClient();
-  const { data } = (await session?.auth.getUser()) ?? { data: { user: null } };
-  if (!data.user) return null;
+  if (!(await canEdit())) return null;
   return createSupabaseServiceClient();
 }
 

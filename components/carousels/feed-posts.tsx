@@ -13,6 +13,7 @@ import {
   deleteCardAction,
   duplicateCardAction,
   setReelPublishedAction,
+  setReelRefAction,
   setReelStateAction,
   toggleCardHiddenAction,
   toggleCardPinnedAction
@@ -101,14 +102,15 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
       const result = await action();
       if (result.ok) {
         if (success) toast.push({ title: success });
-        return;
+        return true;
       }
       if (data.preview) {
         toast.push({ title: "Локальный просмотр", description: "Изменение видно только у тебя и не сохраняется." });
-        return;
+        return false;
       }
       patch(card.id, card);
       toast.push({ title: "Не получилось", description: result.message });
+      return false;
     },
     [patch, data.preview, toast]
   );
@@ -150,6 +152,7 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
         if (result.ok) setItems((prev) => prev.filter((item) => item.id !== card.id));
         toast.push({ title: result.ok ? "Удалено" : "Не получилось", description: result.ok ? undefined : result.message });
       },
+      setRef: (card, url) => run(card, { ref_url: url || null }, () => setReelRefAction(card.id, url), url ? "Ссылка на REF сохранена" : "Ссылка на REF убрана"),
       copy: (text, label) => {
         navigator.clipboard?.writeText(text).then(
           () => toast.push({ title: label }),

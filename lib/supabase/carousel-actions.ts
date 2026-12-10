@@ -1,10 +1,11 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prepareStoredCovers } from "@/lib/cover-store.server";
 import { CAROUSEL_SLUG, formatCarouselNumber, normalizeFlags } from "@/lib/carousels";
-import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { ARCHIVE_STATUS_SLUG, CarouselRow, CarouselStatusRow, ProjectKey } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
@@ -20,9 +21,7 @@ type Writer = NonNullable<ReturnType<typeof createSupabaseServiceClient>>;
 async function getWriter(): Promise<{ error: string; supabase?: undefined } | { error?: undefined; supabase: Writer }> {
   if (!hasSupabase()) return { error: "Supabase не настроен: в локальном просмотре изменения не сохраняются" };
 
-  const session = await createSupabaseServerClient();
-  const { data } = (await session?.auth.getUser()) ?? { data: { user: null } };
-  if (!data.user) return { error: "Нужно войти" };
+  if (!(await canEdit())) return { error: "Нужно войти" };
 
   const supabase = createSupabaseServiceClient();
   if (!supabase) return { error: "Нет ключа SUPABASE_SERVICE_ROLE_KEY" };

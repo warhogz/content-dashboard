@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Copy, Send, CopyPlus, Eye, EyeOff, FlaskConical, FolderOpen, Link2, Pencil, Pin, PinOff, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, Copy, Plus, X, Send, CopyPlus, Eye, EyeOff, FlaskConical, FolderOpen, Link2, Pencil, Pin, PinOff, RotateCcw, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -20,6 +20,8 @@ export type ReelActions = {
   duplicate: (card: ContentCard) => void;
   remove: (card: ContentCard) => void;
   copy: (text: string, label: string) => void;
+  /** Saves the REF link (empty = remove). Resolves to true when saved. */
+  setRef: (card: ContentCard, url: string) => Promise<boolean>;
 };
 
 export function StateSwitch({ value, onChange, states = REEL_STATES }: { value: ReelState; onChange: (state: ReelState) => void; states?: typeof REEL_STATES }) {
@@ -80,6 +82,107 @@ function LinkRow({ href, icon, label, action, onAction, download }: { href: stri
   );
 }
 
+/** REF link of the opened reel: add it, copy it or change it right here, without the editor. */
+function RefRow({ card, editable, actions }: { card: ContentCard; editable: boolean; actions: ReelActions }) {
+  const ref = card.ref_url || "";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(ref);
+  const [saving, setSaving] = useState(false);
+  const refDirty = refNeedsCleaning(ref);
+
+  const save = async () => {
+    setSaving(true);
+    const ok = await actions.setRef(card, cleanRefUrl(draft));
+    setSaving(false);
+    if (ok) setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <form
+        className="flex h-12 min-w-0 items-center gap-1.5 rounded-full bg-white pl-4 pr-1.5 shadow-[inset_0_0_0_1px_var(--hair-strong)] sm:col-span-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <Link2 className="h-[17px] w-[17px] shrink-0 text-[var(--ink-soft)]" />
+        <input
+          autoFocus
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onPaste={(event) => {
+            event.preventDefault();
+            setDraft(cleanRefUrl(event.clipboardData.getData("text")));
+          }}
+          placeholder="https://www.instagram.com/reel/…"
+          inputMode="url"
+          className="min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+        />
+        <button type="button" onClick={() => setEditing(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[rgba(18,17,19,.05)] transition hover:bg-[rgba(18,17,19,.09)] active:scale-90" aria-label="Отмена">
+          <X className="h-4 w-4" />
+        </button>
+        <button type="submit" disabled={saving} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--ink)] text-white transition active:scale-90 disabled:opacity-50" aria-label="Сохранить">
+          <Check className="h-4 w-4" />
+        </button>
+      </form>
+    );
+  }
+
+  if (!ref) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setDraft("");
+          setEditing(true);
+        }}
+        className="flex h-12 min-w-0 items-center gap-2.5 rounded-full pl-4 pr-1.5 text-left text-[14px] font-[450] text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--hair)] transition hover:bg-white hover:text-[var(--ink)] sm:col-span-2"
+      >
+        <Link2 className="h-[17px] w-[17px] shrink-0" />
+        <span className="min-w-0 flex-1 truncate">Добавить ссылку на REF</span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[rgba(18,17,19,.05)]">
+          <Plus className="h-4 w-4" />
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="sm:col-span-2">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="min-w-0 flex-1">
+          <LinkRow
+            href={cleanRefUrl(ref)}
+            icon={<Link2 className="h-[17px] w-[17px]" />}
+            label={`REF · ${cleanRefUrl(ref).replace(/^https?:\/\/(www\.)?/, "")}`}
+            action={<Copy className="h-4 w-4" />}
+            onAction={() => actions.copy(cleanRefUrl(ref), "Ссылка на REF скопирована")}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(cleanRefUrl(ref));
+            setEditing(true);
+          }}
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--hair)] transition hover:text-[var(--ink)] active:scale-95"
+          aria-label="Изменить ссылку на REF"
+          title="Изменить ссылку"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+      </div>
+      {refDirty ? (
+        <div className="mt-1.5 flex items-start gap-2 px-3 text-[12px] text-[#8a5a14]">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          В сохранённой ссылке был хвост «?…» из Instagram. Здесь и при копировании он уже убран{editable ? ", а при сохранении карточки уберётся навсегда" : ""}.
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ReelViewer({
   open = true,
   card,
@@ -106,8 +209,6 @@ export function ReelViewer({
 
   const published = Boolean(card.published_at);
   const download = downloadUrl(card.link);
-  const ref = card.ref_url || "";
-  const refDirty = refNeedsCleaning(ref);
   const meta = reelStateMeta(state);
   const since = shortDate(stateDate(card));
   const trial = state === "trial";
@@ -214,23 +315,7 @@ export function ReelViewer({
           <div className="mt-4 grid gap-2 pt-1 sm:mt-auto sm:grid-cols-2 sm:pt-5">
             {download ? <LinkRow href={download} download icon={<ArrowDownToLine className="h-[17px] w-[17px]" />} label="Скачать видео" action={<ArrowDownToLine className="h-4 w-4" />} /> : null}
             {card.link ? <LinkRow href={card.link} icon={<FolderOpen className="h-[17px] w-[17px]" />} label="Папка в Dropbox" action={<ArrowUpRight className="h-4 w-4" />} /> : null}
-            {ref ? (
-              <div className="sm:col-span-2">
-                <LinkRow
-                  href={cleanRefUrl(ref)}
-                  icon={<Link2 className="h-[17px] w-[17px]" />}
-                  label={`REF · ${cleanRefUrl(ref).replace(/^https?:\/\/(www\.)?/, "")}`}
-                  action={<Copy className="h-4 w-4" />}
-                  onAction={() => actions.copy(cleanRefUrl(ref), "Ссылка на REF скопирована")}
-                />
-                {refDirty ? (
-                  <div className="mt-1.5 flex items-start gap-2 px-3 text-[12px] text-[#8a5a14]">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    В сохранённой ссылке был хвост «?…» из Instagram. Здесь и при копировании он уже убран{editable ? ", а при сохранении карточки уберётся навсегда" : ""}.
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            <RefRow key={`${card.id}|${card.ref_url || ""}`} card={card} editable={editable} actions={actions} />
           </div>
 
           {editable ? (

@@ -1,5 +1,6 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { ARCHIVE_STATUS_SLUG, type BloggerRow, type CardAspectRatio, type CardCropMode, type ProjectKey } from "@/lib/types";
@@ -28,8 +29,10 @@ function extractThumbnailStoragePath(thumbnailUrl: string | null | undefined) {
   }
 }
 
+// Changes need a signed-in admin (or an agent with a key); the write itself goes through the service client.
 async function getService() {
   if (!hasSupabase()) return null;
+  if (!(await canEdit())) return null;
   return createSupabaseServiceClient();
 }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { type BloggerMaterialType, type BloggerRow, type BloggerStatusColor } from "@/lib/types";
@@ -27,8 +28,10 @@ function extractThumbnailStoragePath(thumbnailUrl: string | null | undefined) {
   }
 }
 
+// Changes need a signed-in admin (or an agent with a key); the write itself goes through the service client.
 async function getService() {
   if (!hasSupabase()) return null;
+  if (!(await canEdit())) return null;
   return createSupabaseServiceClient();
 }
 
@@ -98,7 +101,7 @@ async function loadExistingBlogger(
 
 export async function upsertBloggerAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase не настроен");
+  if (!supabase) return fail("Нужно войти на сайт (или Supabase не настроен)");
 
   const id = String(formData.get("id") || "");
   const materialType = parseMaterialType(formData);
@@ -144,7 +147,7 @@ export async function upsertBloggerAction(formData: FormData): Promise<ActionRes
 
 export async function deleteBloggerAction(formData: FormData): Promise<ActionResult> {
   const supabase = await getService();
-  if (!supabase) return fail("Supabase не настроен");
+  if (!supabase) return fail("Нужно войти на сайт (или Supabase не настроен)");
 
   const id = String(formData.get("id") || "");
   if (!id) return fail("Не найден ID");

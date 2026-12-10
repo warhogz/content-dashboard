@@ -1,7 +1,8 @@
 "use server";
 
+import { canEdit } from "@/lib/supabase/access";
 import { isValidMonthKey, monthKeyToLabel } from "@/lib/plan/dates";
-import { createSupabaseServerClient, createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
+import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 
 /*
@@ -28,9 +29,7 @@ async function getWriter(): Promise<{ error: PlanActionResult; supabase?: undefi
     return { error: { ok: false, preview: true, message: "Локальный просмотр: изменения не сохраняются в базе" } };
   }
 
-  const session = await createSupabaseServerClient();
-  const { data } = (await session?.auth.getUser()) ?? { data: { user: null } };
-  if (!data.user) return { error: fail("Нужно войти") };
+  if (!(await canEdit())) return { error: fail("Нужно войти") };
 
   const supabase = createSupabaseServiceClient();
   if (!supabase) return { error: fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY") };
