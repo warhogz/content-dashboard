@@ -118,7 +118,7 @@ function DraftsSection({ carousels, statuses, open, onToggle }: { carousels: Car
           <span className="block text-[18px] font-medium tracking-[-0.02em] text-[var(--ink-soft)] group-hover:text-[var(--ink)] sm:text-[20px]">
             Не готовы <span className="font-normal text-[var(--ink-faint)]">{carousels.length}</span>
           </span>
-          <span className="block text-[13px] text-[var(--ink-faint)]">Для нас: System Carousels в работе. Когда карусель готова, она переезжает наверх.</span>
+          <span className="block text-[13px] text-[var(--ink-faint)]">Для нас: System Carousels в разработке. Когда карусель готова, она переезжает наверх.</span>
         </span>
       </button>
       {open ? (
@@ -418,7 +418,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const copySummary = async () => {
     const text = buildSummary(active, statuses);
     if (!text) {
-      notify({ title: "Нечего копировать", description: "Пока нет каруселей в работе." });
+      notify({ title: "Нечего копировать", description: "Пока нет каруселей в разработке." });
       return;
     }
     try {
@@ -506,7 +506,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const summary =
     active.length === 0
       ? "каруселей пока нет"
-      : [`${inWork} в работе`, readyCount ? `${readyCount} ${plural(readyCount, "готова", "готовы", "готовы")}` : null].filter(Boolean).join(", ");
+      : [`${inWork} в разработке`, readyCount ? `${readyCount} ${plural(readyCount, "готова", "готовы", "готовы")}` : null].filter(Boolean).join(", ");
 
   const pipeline = counters.filter((item) => item.count);
   const statusFilterTitle = statusFilter ? statusById.get(statusFilter)?.title : null;
@@ -631,7 +631,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
               }}
               index={4}
             >
-              <TileHead dark icon={<GalleryHorizontalEnd className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="В работе" sub="всё, что ещё не вышло" />
+              <TileHead dark icon={<GalleryHorizontalEnd className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="В разработке" sub="всё, что ещё не вышло" />
               <div>
                 <Big dark value={inWork} unit={<>{plural(inWork, "карусель", "карусели", "каруселей")}<br />в процессе</>} />
                 <div className="mt-2.5 grid grid-cols-7 gap-1 sm:mt-3.5 sm:grid-cols-[repeat(14,minmax(0,1fr))] sm:gap-[5px]" title="Новые карусели за 14 дней">
@@ -909,7 +909,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                   </span>
                   <div className="display mt-4 text-[28px]">{filtersActive ? "Ничего не нашлось" : scoped.length ? "Готовых пока нет" : "Пока нет каруселей"}</div>
                   <p className="mt-2 text-[14px] text-[var(--ink-soft)]">
-                    {filtersActive ? "Попробуй другой фильтр или нажми «Сбросить»." : scoped.length ? "Те, что в работе, — в блоке «Не готовы» внизу страницы." : editable ? "Нажми «Добавить карусель», чтобы завести первую." : "Карусели добавляются в режиме правки."}
+                    {filtersActive ? "Попробуй другой фильтр или нажми «Сбросить»." : scoped.length ? "Те, что в разработке, — в блоке «Не готовы» внизу страницы." : editable ? "Нажми «Добавить карусель», чтобы завести первую." : "Карусели добавляются в режиме правки."}
                   </p>
                 </div>
               )}
