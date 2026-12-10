@@ -9,6 +9,8 @@ export type CarouselStore = {
   statuses: CarouselStatusRow[];
   statusById: Map<string, CarouselStatusRow>;
   events: CarouselStatusEventRow[];
+  /** Typed labels already used on carousels («ждём текст от Ксюши»), most used first. */
+  labels: string[];
   now: Date;
   update: (id: string, patch: CarouselPatch) => Promise<boolean>;
   open: (carousel: CarouselRow) => void;

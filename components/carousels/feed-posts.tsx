@@ -178,9 +178,9 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0">
           <h2 className="text-[24px] font-medium tracking-[-0.035em] sm:text-[28px]">
-            Посты и карусели из ленты <span className="font-normal text-[var(--ink-faint)]">{live.length}</span>
+            Карусели <span className="font-normal text-[var(--ink-faint)]">{live.length}</span>
           </h2>
-          <p className="mt-1 text-[13px] text-[var(--ink-soft)] sm:text-[14px]">Карточки формата «Карусель или пост»: старая лента и новые посты.</p>
+          <p className="mt-1 text-[13px] text-[var(--ink-soft)] sm:text-[14px]">Посты и карусели ленты — карточки формата «Карусель или пост». Пронумерованные выше — это System Carousels.</p>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
           {editable && trash.length ? (

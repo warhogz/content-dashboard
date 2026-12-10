@@ -3,8 +3,8 @@
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, Clock3, EyeOff, GripVertical, Link2, SlidersHorizontal, Upload, X } from "lucide-react";
 import { useCarouselPick, useCarouselStore } from "@/components/carousels/carousel-context";
-import { ATTENTION_COLOR, CarouselCover, FlagChip, StatusDot, attentionColor } from "@/components/carousels/carousel-parts";
-import { CAROUSEL_FLAGS, CAROUSEL_LINKS, STUCK_AFTER_DAYS, daysInStatus, flagMeta, formatCarouselNumber, formatShortDate, slidesLabel } from "@/lib/carousels";
+import { ATTENTION_COLOR, CarouselCover, FlagPicker, StatusDot, attentionColor } from "@/components/carousels/carousel-parts";
+import { CAROUSEL_LINKS, STUCK_AFTER_DAYS, daysInStatus, flagMeta, formatCarouselNumber, formatShortDate, slidesLabel } from "@/lib/carousels";
 import { CarouselFlag, CarouselRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -34,10 +34,6 @@ export function CarouselStatusSelect({ carousel, className }: { carousel: Carous
   );
 }
 
-function toggleFlag(flags: CarouselFlag[], flag: CarouselFlag) {
-  return flags.includes(flag) ? flags.filter((item) => item !== flag) : [...flags, flag];
-}
-
 function QuickLabel({ children }: { children: ReactNode }) {
   return <div className="eyebrow">{children}</div>;
 }
@@ -64,18 +60,14 @@ export function CarouselQuickEdit({ carousel, onClose, className }: { carousel: 
   return (
     <div className={cn("space-y-3", className)} onClick={(event) => event.stopPropagation()}>
       <div className="flex items-center justify-between">
-        <QuickLabel>Чего не хватает</QuickLabel>
+        <QuickLabel>Плашки: чего ждём</QuickLabel>
         {onClose ? (
           <button type="button" aria-label="Закрыть" onClick={onClose} className="-mr-1 grid h-8 w-8 place-items-center rounded-full bg-[rgba(18,17,19,.05)] text-[var(--ink-soft)] transition hover:text-[var(--ink)] active:scale-90">
             <X className="h-4 w-4" />
           </button>
         ) : null}
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        {CAROUSEL_FLAGS.map((flag) => (
-          <FlagChip key={flag.value} flag={flag.value} active={carousel.flags.includes(flag.value)} onClick={() => store.update(carousel.id, { flags: toggleFlag(carousel.flags, flag.value) })} />
-        ))}
-      </div>
+      <FlagPicker flags={carousel.flags} known={store.labels} onChange={(flags: CarouselFlag[]) => store.update(carousel.id, { flags })} />
 
       <QuickLabel>Обложка</QuickLabel>
       <div className="flex gap-2">
@@ -190,16 +182,20 @@ function CarouselCardBase({ carousel, dragHandle, dragging = false, index = 0 }:
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.18),transparent_28%,transparent_60%,rgba(0,0,0,.22))]" />
 
         <div className="absolute inset-x-2 top-2 flex items-start gap-1.5 sm:inset-x-2.5 sm:top-2.5">
-          <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
             {urgent ? (
               <span className="inline-flex h-6 items-center rounded-full bg-[linear-gradient(135deg,#c93a44,#e0626a)] px-2.5 text-[11px] font-medium text-white shadow-[0_6px_14px_-6px_rgba(201,58,68,.7)] sm:h-[26px] sm:text-[12px]">срочно</span>
             ) : null}
-            {otherFlags.length ? (
-              <span className="frost inline-flex h-6 max-w-full items-center gap-1.5 rounded-full px-2 text-[11px] font-medium sm:h-[26px] sm:px-2.5 sm:text-[12px]" title={otherFlags.map((flag) => flagMeta(flag).label).join(", ")}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: flagMeta(otherFlags[0]).color }} />
-                <span className="hidden truncate sm:inline">{flagMeta(otherFlags[0]).label}</span>
-                <span className="sm:hidden">{otherFlags.length}</span>
-                {otherFlags.length > 1 ? <span className="hidden text-[var(--ink-soft)] sm:inline">+{otherFlags.length - 1}</span> : null}
+            {/* Labels («ждём текст от Ксюши»): each on its own line, up to three, the rest as «+N». */}
+            {otherFlags.slice(0, 3).map((flag) => (
+              <span key={flag} className="frost flex min-h-6 w-fit max-w-full items-center gap-1.5 rounded-[13px] px-2 py-[3px] text-[11px] font-medium leading-[1.2] sm:min-h-[26px] sm:px-2.5 sm:text-[12px]" title={flagMeta(flag).label}>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: flagMeta(flag).color }} />
+                <span className="line-clamp-2 min-w-0">{flagMeta(flag).label}</span>
+              </span>
+            ))}
+            {otherFlags.length > 3 ? (
+              <span className="frost flex h-6 w-fit items-center rounded-full px-2 text-[11px] font-medium text-[var(--ink-soft)] sm:h-[26px] sm:text-[12px]" title={otherFlags.slice(3).map((flag) => flagMeta(flag).label).join(", ")}>
+                +{otherFlags.length - 3}
               </span>
             ) : null}
             {carousel.publish_on && !carousel.published_at ? (

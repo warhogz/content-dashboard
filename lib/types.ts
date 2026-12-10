@@ -129,7 +129,8 @@ export interface MediaOutletRow {
   updated_at?: string;
 }
 
-export type CarouselFlag = "no_photos" | "need_drawing" | "need_video" | "waiting_reply" | "urgent";
+/** A label on a carousel: one of the built-in ones (CAROUSEL_FLAGS) or any short text, e.g. «ждём текст от Ксюши». */
+export type CarouselFlag = string;
 
 export interface CarouselStatusRow {
   id: string;

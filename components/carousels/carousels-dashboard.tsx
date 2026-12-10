@@ -15,7 +15,7 @@ import { CarouselTable } from "@/components/carousels/carousel-table";
 import { CarouselViewer } from "@/components/carousels/carousel-viewer";
 import { FeedPostsSection, type FeedPostsData } from "@/components/carousels/feed-posts";
 import { useToast } from "@/components/ui/toast";
-import { CAROUSEL_FLAGS, CAROUSEL_SLUG, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags, plural } from "@/lib/carousels";
+import { CAROUSEL_FLAGS, CAROUSEL_SLUG, customFlags, flagMeta, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags, plural } from "@/lib/carousels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
@@ -214,12 +214,15 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
     [supabase, notify]
   );
 
+  const labels = useMemo(() => customFlags(carousels), [carousels]);
+
   const store: CarouselStore = useMemo(
     () => ({
       editable,
       statuses,
       statusById,
       events,
+      labels,
       now,
       update,
       open: (carousel) => {
@@ -232,7 +235,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       },
       uploadImage
     }),
-    [editable, statuses, statusById, events, now, update, uploadImage]
+    [editable, statuses, statusById, events, labels, now, update, uploadImage]
   );
 
   const createCarousel = async (input: { number: number; title: string; status_id: string }) => {
@@ -668,7 +671,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
           <section className="mt-8 sm:mt-12">
             <div className="rv flex flex-wrap items-center gap-3" style={{ "--i": 9 } as React.CSSProperties}>
               <h2 className="whitespace-nowrap text-[24px] font-medium tracking-[-0.035em] sm:text-[28px]">
-                {statusFilterTitle || "Все карусели"} <span className="font-normal text-[var(--ink-faint)]">{filtered.length}</span>
+                {statusFilterTitle ? `System Carousels · ${statusFilterTitle}` : "System Carousels"} <span className="font-normal text-[var(--ink-faint)]">{filtered.length}</span>
               </h2>
 
               <div className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:flex-wrap lg:px-0">
@@ -749,19 +752,22 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
 
             {moreOpen ? (
               <div className="glass noise mt-4 grid gap-4 rounded-[26px] p-4 [animation:popIn_.4s_var(--spring)_both] sm:grid-cols-2 sm:p-5 lg:grid-cols-[2fr_1.4fr_1fr]">
-                <FilterGroup label="Отметки">
+                <FilterGroup label="Плашки">
                   <button type="button" className="chip h-9" data-active={!flagFilter} onClick={() => setFlagFilter("")}>
                     Все
                   </button>
                   <button type="button" className="chip h-9" data-active={flagFilter === "any"} onClick={() => setFlagFilter(flagFilter === "any" ? "" : "any")}>
                     С любой отметкой
                   </button>
-                  {CAROUSEL_FLAGS.map((flag) => (
-                    <button key={flag.value} type="button" className="chip h-9" data-active={flagFilter === flag.value} onClick={() => setFlagFilter(flagFilter === flag.value ? "" : (flag.value as CarouselFlag))}>
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: flag.color }} />
-                      {flag.label}
-                    </button>
-                  ))}
+                  {[...CAROUSEL_FLAGS.map((flag) => flag.value), ...labels].map((value) => {
+                    const flag = flagMeta(value);
+                    return (
+                      <button key={value} type="button" className="chip h-9" data-active={flagFilter === value} onClick={() => setFlagFilter(flagFilter === value ? "" : value)}>
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: flag.color }} />
+                        {flag.label}
+                      </button>
+                    );
+                  })}
                 </FilterGroup>
                 {projectOptions.length ? (
                   <FilterGroup label="Проект">

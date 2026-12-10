@@ -10,36 +10,70 @@ export const CAROUSEL_SLUG = {
   published: "published"
 } as const;
 
+// Only two working statuses: «Не готово» and «Готово». What a carousel is waiting for goes into labels.
 export const DEFAULT_CAROUSEL_STATUSES: Array<Pick<CarouselStatusRow, "title" | "slug" | "color" | "sort_order">> = [
-  { title: "Идея", slug: "idea", color: "#94a3b8", sort_order: 1 },
-  { title: "Сбор материалов", slug: "materials", color: "#0ea5e9", sort_order: 2 },
-  { title: "Дизайн", slug: "design", color: "#8b5cf6", sort_order: 3 },
-  { title: "Нужны тексты", slug: "texts", color: "#f59e0b", sort_order: 4 },
-  { title: "На проверке", slug: "review", color: "#d946ef", sort_order: 5 },
-  { title: "Правки", slug: "revisions", color: "#ef4444", sort_order: 6 },
-  { title: "Готово", slug: "ready", color: "#22c55e", sort_order: 7 },
-  { title: "Опубликовано", slug: "published", color: "#6366f1", sort_order: 8 }
+  { title: "Не готово", slug: "idea", color: "#d08a2e", sort_order: 1 },
+  { title: "Готово", slug: "ready", color: "#22c55e", sort_order: 2 },
+  { title: "Опубликовано", slug: "published", color: "#2f7d4f", sort_order: 3 }
 ];
 
-/* ---------- "What is missing" flags ---------- */
+/* ---------- Labels («плашки»): what the carousel is waiting for ---------- */
 
 export const CAROUSEL_FLAGS: Array<{ value: CarouselFlag; label: string; color: string }> = [
   { value: "urgent", label: "срочно", color: "#ef4444" },
+  { value: "need_text", label: "нужен текст", color: "#f97316" },
+  { value: "waiting_review", label: "ждём проверки", color: "#eab308" },
   { value: "no_photos", label: "нет фото / рендеров", color: "#f97316" },
   { value: "need_drawing", label: "нужен чертёж", color: "#f97316" },
   { value: "need_video", label: "нужно видео", color: "#f97316" },
   { value: "waiting_reply", label: "ждём ответа", color: "#eab308" }
 ];
 
-const FLAG_VALUES = new Set<string>(CAROUSEL_FLAGS.map((flag) => flag.value));
+/** Color of a label someone typed in («ждём текст от Ксюши»). */
+export const CUSTOM_FLAG_COLOR = "#c07a2c";
+export const FLAG_MAX_LENGTH = 60;
+const FLAG_MAX_COUNT = 12;
 
+const BUILT_IN = new Map(CAROUSEL_FLAGS.map((flag) => [flag.value, flag]));
+
+/** Clean one label: a built-in value stays as it is; typed text is trimmed, one line, at most 60 characters. */
+export function cleanFlag(value: unknown): CarouselFlag | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\s+/g, " ").trim().slice(0, FLAG_MAX_LENGTH).trim();
+  if (!text) return null;
+  const builtIn = CAROUSEL_FLAGS.find((flag) => flag.value === text || flag.label.toLowerCase() === text.toLowerCase());
+  return builtIn ? builtIn.value : text;
+}
+
+/** Built-in labels first (in their order), then typed ones as given; no repeats, at most 12. */
 export function normalizeFlags(value: unknown): CarouselFlag[] {
   if (!Array.isArray(value)) return [];
-  return CAROUSEL_FLAGS.map((flag) => flag.value).filter((flag) => value.includes(flag) && FLAG_VALUES.has(flag));
+  const seen = new Set<string>();
+  const cleaned: CarouselFlag[] = [];
+  for (const item of value) {
+    const flag = cleanFlag(item);
+    if (!flag || seen.has(flag.toLowerCase())) continue;
+    seen.add(flag.toLowerCase());
+    cleaned.push(flag);
+  }
+  const builtIn = CAROUSEL_FLAGS.map((flag) => flag.value).filter((flag) => cleaned.includes(flag));
+  const custom = cleaned.filter((flag) => !BUILT_IN.has(flag));
+  return [...builtIn, ...custom].slice(0, FLAG_MAX_COUNT);
+}
+
+export function isCustomFlag(flag: CarouselFlag) {
+  return !BUILT_IN.has(flag);
 }
 
 export function flagMeta(flag: CarouselFlag) {
-  return CAROUSEL_FLAGS.find((item) => item.value === flag) ?? CAROUSEL_FLAGS[0];
+  return BUILT_IN.get(flag) ?? { value: flag, label: flag, color: CUSTOM_FLAG_COLOR };
+}
+
+/** Every typed label in use, most used first — offered as ready chips next to the built-in ones. */
+export function customFlags(carousels: Array<Pick<CarouselRow, "flags">>) {
+  const counts = new Map<string, number>();
+  for (const carousel of carousels) for (const flag of carousel.flags || []) if (isCustomFlag(flag)) counts.set(flag, (counts.get(flag) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru")).map(([flag]) => flag);
 }
 
 /* ---------- Formatting ---------- */
@@ -170,9 +204,9 @@ const MOCK_ROWS: Array<[number, string, string | null, number, number, string]> 
   [13, "White Yacht", null, 11, 1, "ready"],
   [14, "Private Cinema", null, 12, 2, "ready"],
   [15, "Office Facade", "Golovinski", 14, 2, "ready"],
-  [16, "Family Room", "Dona Rosa", 12, 1, "review"],
-  [17, "Sunken Lounge", "Mulholland", 11, 0, "review"],
-  [18, "Soft Forms", "Club Villa", 11, 1, "review"]
+  [16, "Family Room", "Dona Rosa", 12, 1, "idea"],
+  [17, "Sunken Lounge", "Mulholland", 11, 0, "idea"],
+  [18, "Soft Forms", "Club Villa", 11, 1, "idea"]
 ];
 
 export function getMockCarouselsData(): CarouselsData {
@@ -196,7 +230,7 @@ export function getMockCarouselsData(): CarouselsData {
     videos_count: videos,
     status_id: `mock-status-${slug}`,
     status_changed_at: now,
-    flags: [],
+    flags: slug === "idea" ? (number === 16 ? ["need_text", "ждём текст от Ксюши"] : number === 17 ? ["ждём материал от дизайнеров"] : ["waiting_review"]) : [],
     dropbox_url: null,
     figma_url: null,
     texts_url: null,

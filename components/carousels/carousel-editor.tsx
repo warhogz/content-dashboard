@@ -3,11 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Check, Trash2, Upload } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
-import { CarouselCover, FlagChip } from "@/components/carousels/carousel-parts";
+import { CarouselCover, FlagPicker } from "@/components/carousels/carousel-parts";
 import { Field, FormBlock, SelectField } from "@/components/section-kit";
 import { CarouselSheet as Sheet } from "@/components/carousels/carousel-sheet";
 import { Button } from "@/components/ui/button";
-import { CAROUSEL_FLAGS, CAROUSEL_LINKS, CAROUSEL_SLUG } from "@/lib/carousels";
+import { CAROUSEL_LINKS, CAROUSEL_SLUG } from "@/lib/carousels";
 import type { CarouselPatch } from "@/lib/supabase/carousel-actions";
 import { CarouselFlag, CarouselRow, CarouselStatusRow, ProjectKey } from "@/lib/types";
 
@@ -180,17 +180,8 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
                 <input className="field !text-[16px] sm:!text-[15px]" type="number" inputMode="numeric" min={0} value={draft.videos_count} onChange={(event) => set("videos_count", event.target.value)} />
               </Field>
             </div>
-            <Field label="Чего не хватает">
-              <div className="flex flex-wrap gap-1.5">
-                {CAROUSEL_FLAGS.map((flag) => (
-                  <FlagChip
-                    key={flag.value}
-                    flag={flag.value}
-                    active={draft.flags.includes(flag.value)}
-                    onClick={() => set("flags", draft.flags.includes(flag.value) ? draft.flags.filter((item) => item !== flag.value) : [...draft.flags, flag.value])}
-                  />
-                ))}
-              </div>
+            <Field label="Плашки: чего ждём">
+              <FlagPicker flags={draft.flags} known={store.labels} onChange={(flags) => set("flags", flags)} />
             </Field>
           </FormBlock>
 

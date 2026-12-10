@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { GalleryHorizontalEnd } from "lucide-react";
+import { Check, GalleryHorizontalEnd, Plus, X } from "lucide-react";
 import { coverCandidates } from "@/lib/dropbox-links";
-import { flagMeta } from "@/lib/carousels";
+import { CAROUSEL_FLAGS, FLAG_MAX_LENGTH, cleanFlag, flagMeta, normalizeFlags } from "@/lib/carousels";
 import { CarouselFlag, CarouselStatusRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +85,7 @@ export function FlagChip({ flag, onClick, active = true, title, onPhoto = false 
   const meta = flagMeta(flag);
   const urgent = flag === "urgent";
   const className = cn(
-    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-all sm:h-7 sm:px-2.5 sm:text-[12px] duration-300 [transition-timing-function:var(--spring)]",
+    "inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-all sm:h-7 sm:px-2.5 sm:text-[12px] duration-300 [transition-timing-function:var(--spring)]",
     active
       ? urgent
         ? "bg-[linear-gradient(135deg,#c93a44,#e0626a)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25),0_6px_14px_-6px_rgba(201,58,68,.6)]"
@@ -99,17 +99,76 @@ export function FlagChip({ flag, onClick, active = true, title, onPhoto = false 
 
   if (!onClick) {
     return (
-      <span className={className} title={title}>
+      <span className={className} title={title ?? meta.label}>
         {dot}
-        {meta.label}
+        <span className="truncate">{meta.label}</span>
       </span>
     );
   }
   return (
-    <button type="button" className={className} onClick={onClick} title={title} aria-pressed={active}>
+    <button type="button" className={className} onClick={onClick} title={title ?? meta.label} aria-pressed={active}>
       {dot}
-      {meta.label}
+      <span className="truncate">{meta.label}</span>
     </button>
+  );
+}
+
+/**
+ * Labels of one carousel: tap a chip to put it on or take it off; «+ Своя плашка» adds any text
+ * («ждём текст от Ксюши», «ждём материал от дизайнеров»). Several at once are fine.
+ * `known` are typed labels already used on other carousels, offered as ready chips.
+ */
+export function FlagPicker({ flags, known, onChange }: { flags: CarouselFlag[]; known: string[]; onChange: (flags: CarouselFlag[]) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState("");
+  const options = [...CAROUSEL_FLAGS.map((flag) => flag.value), ...known, ...flags].filter((flag, index, all) => all.indexOf(flag) === index);
+  const toggle = (flag: CarouselFlag) => onChange(flags.includes(flag) ? flags.filter((item) => item !== flag) : normalizeFlags([...flags, flag]));
+  const add = () => {
+    const flag = cleanFlag(text);
+    if (flag && !flags.includes(flag)) onChange(normalizeFlags([...flags, flag]));
+    setText("");
+    setAdding(false);
+  };
+
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((flag) => (
+        <FlagChip key={flag} flag={flag} active={flags.includes(flag)} onClick={() => toggle(flag)} />
+      ))}
+      {adding ? (
+        <span className="inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-white pl-3 pr-1 shadow-[inset_0_0_0_1px_var(--hair-strong)] sm:h-7">
+          <input
+            autoFocus
+            value={text}
+            maxLength={FLAG_MAX_LENGTH}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                add();
+              }
+              if (event.key === "Escape") setAdding(false);
+            }}
+            placeholder="ждём текст от Ксюши"
+            className="w-[190px] min-w-0 bg-transparent text-[16px] outline-none placeholder:text-[var(--ink-faint)] sm:text-[12.5px]"
+          />
+          <button type="button" aria-label="Добавить плашку" onClick={add} className="grid h-6 w-6 place-items-center rounded-full bg-[var(--ink)] text-white active:scale-90 sm:h-5 sm:w-5">
+            <Check className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+          </button>
+          <button type="button" aria-label="Отмена" onClick={() => setAdding(false)} className="grid h-6 w-6 place-items-center rounded-full text-[var(--ink-faint)] hover:text-[var(--ink)] sm:h-5 sm:w-5">
+            <X className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12.5px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--hair-strong)] transition hover:text-[var(--ink)] active:scale-95 sm:h-7 sm:px-2.5 sm:text-[12px]"
+        >
+          <Plus className="h-3.5 w-3.5" /> Своя плашка
+        </button>
+      )}
+    </div>
   );
 }
 

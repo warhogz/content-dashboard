@@ -1,5 +1,5 @@
 import { isReelType, READY_STATUS_SLUG, TRIAL_STATUS_SLUG } from "@/lib/reels";
-import { CAROUSEL_FLAGS } from "@/lib/carousels";
+import { CAROUSEL_FLAGS, flagMeta, normalizeFlags } from "@/lib/carousels";
 import { monthKeyOf, monthWeeks, planDate, planWeekOfDate, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
 import { getPlanMetadataCatalogs } from "@/lib/supabase/plan-catalogs";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ import {
   setReelStateAction,
   upsertCardAction
 } from "@/lib/supabase/card-actions";
-import { createCarouselAction, saveCarouselStatusAction, updateCarouselAction, type CarouselPatch } from "@/lib/supabase/carousel-actions";
+import { createCarouselAction, deleteCarouselStatusAction, saveCarouselStatusAction, updateCarouselAction, type CarouselPatch } from "@/lib/supabase/carousel-actions";
 import { clearPlanWeekAction, movePlanSlotAction, setPlanSlotAction, type PlanSlotInput } from "@/lib/supabase/planner-actions";
 import { upsertBloggerAction } from "@/lib/supabase/blogger-actions";
 import { upsertMediaOutletAction } from "@/lib/supabase/media-actions";
@@ -364,6 +364,7 @@ function carouselView(row: Record<string, unknown>, statuses: StatusRow[]) {
     slides_count: row.slides_count ?? null,
     videos_count: row.videos_count ?? null,
     flags: row.flags ?? [],
+    labels: Array.isArray(row.flags) ? (row.flags as string[]).map((flag) => flagMeta(flag).label) : [],
     cover_url: row.cover_url ?? null,
     preview_url: row.preview_url ?? null,
     dropbox_url: row.dropbox_url ?? null,
@@ -393,7 +394,16 @@ const CAROUSEL_FIELDS = {
   project: { type: "string" },
   slides_count: { type: "integer", description: "Сколько слайдов" },
   videos_count: { type: "integer", description: "Сколько видео" },
-  flags: { type: "array", items: { type: "string", enum: CAROUSEL_FLAGS.map((item) => item.value) }, description: CAROUSEL_FLAGS.map((item) => `${item.value} — ${item.label}`).join("; ") },
+  flags: {
+    type: "array",
+    items: { type: "string" },
+    description:
+      "Плашки «чего ждём» — заменяют весь список. Готовые: " +
+      CAROUSEL_FLAGS.map((item) => `${item.value} (${item.label})`).join(", ") +
+      ". Или любой свой короткий текст до 60 знаков, например «ждём текст от Ксюши», «ждём материал от дизайнеров». Пустой список — снять все."
+  },
+  add_flags: { type: "array", items: { type: "string" }, description: "Добавить плашки к уже стоящим (готовые или свой текст)" },
+  remove_flags: { type: "array", items: { type: "string" }, description: "Снять эти плашки (значение или текст плашки)" },
   cover_url: { type: "string" },
   preview_url: { type: "string" },
   dropbox_url: { type: "string" },
@@ -416,7 +426,7 @@ async function carouselPatch(args: Args): Promise<CarouselPatch> {
   if (has(args, "number")) patch.number = Number(args.number);
   if (has(args, "account")) patch.project_key = account(args.account);
   if (has(args, "status")) patch.status_id = findStatus(await carouselStatuses(), args.status).id;
-  if (has(args, "flags")) patch.flags = (Array.isArray(args.flags) ? args.flags : []) as CarouselPatch["flags"];
+  if (has(args, "flags")) patch.flags = normalizeFlags(Array.isArray(args.flags) ? args.flags : []);
   if (has(args, "slides_count")) patch.slides_count = args.slides_count as number;
   if (has(args, "videos_count")) patch.videos_count = args.videos_count as number;
   if (has(args, "hidden")) patch.is_hidden = flag(args, "hidden");
@@ -533,7 +543,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         formats: {
           reels: "Рилс — раздел «Рилс»",
           youtube: "YouTube — раздел «Рилс»",
-          post: "«Карусель или пост» — раздел «Карусели», блок внизу «Посты и карусели из ленты»"
+          post: "«Карусель или пост» — раздел «Карусели», блок внизу «Карусели» (посты и карусели ленты)"
         },
         card_states: {
           ready: "Готов к публикации",
@@ -542,6 +552,9 @@ export const AGENT_TOOLS: AgentTool[] = [
         },
         cards_count: counts,
         carousel_statuses: statuses.map((item) => item.title),
+        carousels:
+          "System Carousels — пронумерованные карусели вверху раздела «Карусели» (list_carousels, update_carousel). Статус только «Не готово» или «Готово» («Опубликовано» — когда вышла). Чего ждём — плашками: flags / add_flags / remove_flags, можно несколько, можно свой текст («ждём текст от Ксюши»).",
+        carousel_labels: CAROUSEL_FLAGS.map((item) => item.label),
         carousels_count: (carousels ?? []).length,
         catalogs,
         plan_rules:
@@ -910,10 +923,17 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "update_carousel",
     title: "Изменить карусель",
-    description: "Меняет только переданные поля: статус, ссылки, даты, флаги и т. д. archived=true — в архив (так карусель «удаляется»).",
+    description: "Меняет только переданные поля: статус («Не готово» / «Готово»), плашки (flags, add_flags, remove_flags), ссылки, даты и т. д. archived=true — в архив (так карусель «удаляется»).",
     inputSchema: { type: "object", properties: { id: ID, ...CAROUSEL_FIELDS }, required: ["id"] },
     run: async (args) => {
       const patch = await carouselPatch(args);
+      if (Array.isArray(args.add_flags) || Array.isArray(args.remove_flags)) {
+        const { data: row } = await db().from("carousels").select("flags").eq("id", text(args, "id", true)).maybeSingle();
+        if (!row) throw new ToolError("Карусель не найдена");
+        const current = normalizeFlags(patch.flags ?? row.flags ?? []);
+        const removed = new Set(normalizeFlags(Array.isArray(args.remove_flags) ? args.remove_flags : []).map((flag) => flag.toLowerCase()));
+        patch.flags = normalizeFlags([...current.filter((flag) => !removed.has(flag.toLowerCase())), ...(Array.isArray(args.add_flags) ? args.add_flags : [])]);
+      }
       if (!Object.keys(patch).length) throw new ToolError("Нечего менять: передай хотя бы одно поле");
       const result = expectOk(await updateCarouselAction(text(args, "id", true), patch));
       return { ok: true, message: result.message, carousel: result.data ? carouselView(result.data as unknown as Record<string, unknown>, await carouselStatuses()) : null };
@@ -925,14 +945,25 @@ export const AGENT_TOOLS: AgentTool[] = [
     description: "Добавляет новый статус на доску каруселей или меняет название и цвет существующего (по id).",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "id статуса, если меняем существующий" }, title: { type: "string" }, color: { type: "string", description: "#RRGGBB" } },
+      properties: { id: { type: "string", description: "id или нынешнее название статуса, если меняем существующий" }, title: { type: "string", description: "Новое название" }, color: { type: "string", description: "#RRGGBB" } },
       required: ["title"]
     },
     run: async (args) => {
-      const existing = text(args, "id") ? (await carouselStatuses()).find((item) => item.id === text(args, "id")) : null;
-      if (text(args, "id") && !existing) throw new ToolError("Статус не найден");
+      const existing = text(args, "id") ? findStatus(await carouselStatuses(), args.id) : null;
       expectOk(await saveCarouselStatusAction({ id: existing?.id, title: text(args, "title", true), color: text(args, "color") || existing?.color || "#94a3b8" }));
       return { ok: true, message: "Статус сохранён", statuses: (await carouselStatuses()).map((item) => ({ id: item.id, title: item.title, color: item.color })) };
+    }
+  },
+
+  {
+    name: "remove_carousel_status",
+    title: "Статус каруселей: убрать пустой",
+    description: "Убирает статус из списка, только если в нём нет ни одной карусели (сначала перенеси их). Нужные сайту статусы (первый, «Готово», «Опубликовано») убрать нельзя — только переименовать.",
+    inputSchema: { type: "object", properties: { status: { type: "string", description: "Название или id статуса" } }, required: ["status"] },
+    run: async (args) => {
+      const status = findStatus(await carouselStatuses(), args.status);
+      expectOk(await deleteCarouselStatusAction(status.id));
+      return { ok: true, message: `Статус «${status.title}» убран`, statuses: (await carouselStatuses()).map((item) => item.title) };
     }
   },
 
