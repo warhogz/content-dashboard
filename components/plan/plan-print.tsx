@@ -4,14 +4,44 @@ import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ACCOUNT_LABEL } from "@/components/account-context";
 import { coverUrl } from "@/components/plan/plan-ui";
-import { monthStats, slotKey, visibleWeeks, type PlanCard, type PlanSlots } from "@/lib/plan/board";
+import { isTrashCard, monthStats, slotKey, visibleWeeks, type PlanCard, type PlanSlots } from "@/lib/plan/board";
 import { DAY_RU, monthTitleRu, planDate, plannerDayOrder, shortDateRu, weekRangeRu } from "@/lib/plan/dates";
-import type { ProjectKey } from "@/lib/types";
+import { cleanRefUrl, shortDate } from "@/lib/reels";
+import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 
 const WINE = "#6e2639";
 const INK = "#121113";
 const SOFT = "#6d6a6c";
 const FAINT = "#a6a2a3";
+const GREEN = "#2f7d4f";
+const AMBER = "#b8632a";
+
+/** «Рилс · Готов», «YouTube · Пробный», «Рилс · Корзина». */
+function formatName(card: PlanCard) {
+  return card.type_slug === "youtube" ? "YouTube" : "Рилс";
+}
+
+function stateName(card: PlanCard) {
+  if (isTrashCard(card)) return { label: "Корзина", color: SOFT };
+  if (card.status_slug === "trial") return { label: "Пробный", color: AMBER };
+  return { label: "Готов", color: INK };
+}
+
+function CardFacts({ card }: { card: PlanCard }) {
+  const state = stateName(card);
+  return (
+    <div style={{ fontSize: "7pt", color: SOFT, marginTop: "0.6mm" }}>
+      {formatName(card)} · <span style={{ color: state.color }}>{state.label}</span>
+      {card.published_at ? <span style={{ color: GREEN, fontWeight: 600 }}> · ✓ выложен {shortDate(card.published_at)}</span> : null}
+    </div>
+  );
+}
+
+function shortLink(url: string) {
+  return url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+}
+
+const POS_LABEL = ["основной", "запасной 1", "запасной 2"];
 
 /** The month on one A4 landscape page: weeks are rows, Monday–Thursday are columns. Shown only when printing. */
 export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month: string; slots: PlanSlots; cards: Record<string, PlanCard> }>(
@@ -101,6 +131,7 @@ export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month
                           <div style={{ color: WINE, fontWeight: 600, fontSize: "7.5pt" }}>{date ? shortDateRu(date) : ""}</div>
                           <div style={{ fontWeight: 600, marginTop: "0.8mm", color: main ? INK : FAINT }}>{main ? main.title : "свободно"}</div>
                           {main?.project_name ? <div style={{ color: SOFT }}>{main.project_name}</div> : null}
+                          {main ? <CardFacts card={main} /> : null}
                           {alternatives.length ? (
                             <div style={{ color: SOFT, marginTop: "1.2mm", fontSize: "7.5pt" }}>
                               <span style={{ color: FAINT }}>Запасные: </span>
@@ -121,10 +152,102 @@ export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month
           <span>NOBÉL Content · план {ACCOUNT_LABEL[account]}</span>
           <span>{monthTitleRu(month)}</span>
         </div>
+
+        <PlanDetails account={account} month={month} weeks={weeks} slots={slots} cards={cards} />
       </div>
     );
   }
 );
+
+/** «Подробно по роликам»: one row per planned reel, in date order, with links that stay clickable in the PDF. */
+function PlanDetails({
+  account,
+  month,
+  weeks,
+  slots,
+  cards
+}: {
+  account: ProjectKey;
+  month: string;
+  weeks: PlannedWeek[];
+  slots: PlanSlots;
+  cards: Record<string, PlanCard>;
+}) {
+  const rows: Array<{ week: PlannedWeek; day: PlannedDay; pos: 0 | 1 | 2; card: PlanCard }> = [];
+  for (const week of weeks)
+    for (const day of plannerDayOrder)
+      for (const pos of [0, 1, 2] as const) {
+        const card = cards[slots[slotKey({ account, month, week, day, pos })] || ""];
+        if (card) rows.push({ week, day, pos, card });
+      }
+  if (!rows.length) return null;
+
+  return (
+    <div style={{ breakBefore: "page", pageBreakBefore: "always", paddingTop: "2mm" }}>
+      <div style={{ fontSize: "16pt", fontWeight: 500, letterSpacing: "-0.03em", marginBottom: "4mm" }}>
+        Подробно по роликам <span style={{ color: FAINT, fontWeight: 400 }}>{rows.length}</span>
+      </div>
+      <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed" }}>
+        <thead>
+          <tr>
+            <th style={{ ...th, width: "24mm" }}>Дата</th>
+            <th style={{ ...th, width: "62mm" }}>Ролик</th>
+            <th style={{ ...th, width: "38mm" }}>Статус</th>
+            <th style={{ ...th, width: "70mm" }}>Ссылки</th>
+            <th style={th}>Заметка</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ week, day, pos, card }) => {
+            const date = planDate(month, week, day);
+            const state = stateName(card);
+            const ref = card.ref_url ? cleanRefUrl(card.ref_url) : "";
+            return (
+              <tr key={`${week}-${day}-${pos}`} style={{ breakInside: "avoid" }}>
+                <td style={td}>
+                  <div style={{ fontWeight: 600 }}>{date ? `${DAY_RU[day].short} ${shortDateRu(date)}` : ""}</div>
+                  <div style={{ color: pos ? SOFT : WINE, fontSize: "7pt" }}>{POS_LABEL[pos]}</div>
+                </td>
+                <td style={td}>
+                  <div style={{ fontWeight: 600 }}>{card.title}</div>
+                  <div style={{ color: SOFT }}>{[card.project_name, card.room_zone].filter(Boolean).join(" · ") || "—"}</div>
+                </td>
+                <td style={td}>
+                  <div>
+                    {formatName(card)} · <span style={{ color: state.color }}>{state.label}</span>
+                  </div>
+                  <div style={{ color: card.published_at ? GREEN : FAINT, fontWeight: card.published_at ? 600 : 400 }}>
+                    {card.published_at ? `✓ выложен ${shortDate(card.published_at)}` : "не выложен"}
+                  </div>
+                </td>
+                <td style={{ ...td, wordBreak: "break-all" }}>
+                  {card.link ? (
+                    <div>
+                      <span style={{ color: FAINT }}>Dropbox: </span>
+                      <a href={card.link} style={{ color: INK }}>
+                        {shortLink(card.link).slice(0, 60)}
+                      </a>
+                    </div>
+                  ) : null}
+                  {ref ? (
+                    <div>
+                      <span style={{ color: FAINT }}>REF: </span>
+                      <a href={ref} style={{ color: INK }}>
+                        {shortLink(ref)}
+                      </a>
+                    </div>
+                  ) : null}
+                  {!card.link && !ref ? <span style={{ color: FAINT }}>—</span> : null}
+                </td>
+                <td style={{ ...td, color: SOFT, whiteSpace: "pre-wrap" }}>{card.notes || "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function Stat({ label, value, dark }: { label: string; value: string; dark?: boolean }) {
   return (

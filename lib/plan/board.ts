@@ -23,6 +23,8 @@ export type PlanCard = {
   created_at: string | null;
   /** Set when the reel is already posted (trial or for everyone). */
   published_at: string | null;
+  ref_url: string | null;
+  notes: string | null;
 };
 
 /** In «Корзина»: archived, or the old archive status. */
@@ -193,7 +195,9 @@ export function toPlanCard(row: Record<string, unknown>): PlanCard {
     status_slug: text(firstRelation(row.status)?.slug),
     is_archived: Boolean(row.is_archived),
     created_at: text(row.created_at),
-    published_at: text(row.published_at)
+    published_at: text(row.published_at),
+    ref_url: text(row.ref_url),
+    notes: text(row.notes)
   };
 }
 

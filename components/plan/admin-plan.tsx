@@ -273,7 +273,8 @@ export function AdminPlan({
   initialMonth
 }: {
   snapshot: PlanSnapshot;
-  catalogs: PlanMetadataCatalogs;
+  /** Lists of projects and rooms; null on the public page (editing them needs sign-in). */
+  catalogs: PlanMetadataCatalogs | null;
   serverToday: string;
   initialMonth: string | null;
 }) {
@@ -424,10 +425,12 @@ export function AdminPlan({
                 <span className="hidden sm:inline">Сегодня</span>
               </button>
             ) : null}
-            <button type="button" className="chip h-12 w-12 shrink-0 justify-center px-0 sm:w-auto sm:px-4" onClick={() => setCatalogsOpen(true)} aria-label="Справочники" title="Справочники">
-              <BookOpen className="h-4 w-4" strokeWidth={1.7} />
-              <span className="hidden sm:inline">Справочники</span>
-            </button>
+            {catalogs ? (
+              <button type="button" className="chip h-12 w-12 shrink-0 justify-center px-0 sm:w-auto sm:px-4" onClick={() => setCatalogsOpen(true)} aria-label="Справочники" title="Справочники">
+                <BookOpen className="h-4 w-4" strokeWidth={1.7} />
+                <span className="hidden sm:inline">Справочники</span>
+              </button>
+            ) : null}
             <span className="shrink-0 sm:ml-auto xl:ml-0">
               <PdfButton onClick={print} busy={printing} />
             </span>
@@ -508,7 +511,7 @@ export function AdminPlan({
 
       <PlanSheet open={catalogsOpen} onClose={() => setCatalogsOpen(false)} title="Справочники" subtitle="Проекты и комнаты, из которых выбирают в карточке ролика" wide>
         <div className="p-5">
-          <PlanMetadataManager catalogs={catalogs} />
+          {catalogs ? <PlanMetadataManager catalogs={catalogs} /> : null}
         </div>
       </PlanSheet>
 

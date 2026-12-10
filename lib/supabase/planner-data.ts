@@ -15,6 +15,8 @@ const CARD_SELECT = [
   "is_archived",
   "created_at",
   "published_at",
+  "ref_url",
+  "notes",
   "type:card_types(title, slug)",
   "status:statuses!cards_status_id_fkey(slug)"
 ].join(", ");

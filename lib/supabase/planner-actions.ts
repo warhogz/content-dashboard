@@ -1,6 +1,5 @@
 "use server";
 
-import { canEdit } from "@/lib/supabase/access";
 import { isValidMonthKey, monthKeyToLabel } from "@/lib/plan/dates";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
@@ -29,7 +28,8 @@ async function getWriter(): Promise<{ error: PlanActionResult; supabase?: undefi
     return { error: { ok: false, preview: true, message: "Локальный просмотр: изменения не сохраняются в базе" } };
   }
 
-  if (!(await canEdit())) return { error: fail("Нужно войти") };
+  // By the owner's choice the plan is edited without signing in (page /plan), like the «Опубликовано» mark.
+  // Only plan slots change here: every input is checked by validSlot / validWeekInput, cards are never touched.
 
   const supabase = createSupabaseServiceClient();
   if (!supabase) return { error: fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY") };
