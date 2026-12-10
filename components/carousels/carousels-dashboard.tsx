@@ -18,6 +18,7 @@ import { useToast } from "@/components/ui/toast";
 import { CAROUSEL_FLAGS, CAROUSEL_SLUG, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags, plural } from "@/lib/carousels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { cn } from "@/lib/utils";
+import { bigNumberClass } from "@/lib/num-size";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
 import {
   createCarouselAction,
@@ -69,9 +70,9 @@ function TileHead({ icon, title, sub, dark, corner }: { icon: React.ReactNode; t
 function Big({ value, unit, dark }: { value: number; unit: React.ReactNode; dark?: boolean }) {
   const shown = useCountUp(value);
   return (
-    <div className="flex items-end gap-2.5">
-      <span className="num text-[52px] sm:text-[84px]">{shown}</span>
-      <span className={cn("mb-1 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
+    <div className="flex min-w-0 items-end gap-2.5">
+      <span className={cn("num shrink-0", bigNumberClass(value))}>{shown}</span>
+      <span className={cn("mb-1 min-w-0 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
     </div>
   );
 }

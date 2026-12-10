@@ -214,7 +214,7 @@ export function ReelViewer({
   const trial = state === "trial";
   const tone = trial
     ? "bg-[linear-gradient(135deg,rgba(222,138,69,.08),rgba(241,174,116,.16))] shadow-[inset_0_0_0_1px_rgba(201,105,42,.22)]"
-    : "bg-[linear-gradient(135deg,rgba(110,38,57,.07),rgba(196,107,127,.12))] shadow-[inset_0_0_0_1px_rgba(110,38,57,.18)]";
+    : "bg-[linear-gradient(135deg,rgba(47,125,79,.07),rgba(109,191,139,.16))] shadow-[inset_0_0_0_1px_rgba(47,125,79,.22)]";
 
   return (
     <Sheet open={open} onClose={onClose} bare className="sm:max-w-[960px]">
@@ -245,7 +245,7 @@ export function ReelViewer({
                 <span className="block text-[16px] font-medium">
                   {trial ? (published ? "Выложен пробно" : "Ещё не выложен пробно") : published ? "Опубликован" : "Не опубликован"}
                 </span>
-                <span className={cn("mt-0.5 block truncate text-[12px]", published ? (trial ? "text-[#b8632a]" : "text-[var(--wine)]") : "text-[var(--ink-soft)]")}>
+                <span className={cn("mt-0.5 block truncate text-[12px]", published ? (trial ? "text-[#b8632a]" : "text-[var(--pub)]") : "text-[var(--ink-soft)]")}>
                   {published
                     ? `отмечено ${shortDate(card.published_at)} · нажми, чтобы снять`
                     : trial

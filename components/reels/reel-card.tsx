@@ -178,7 +178,7 @@ function ReelCardBase({
       <div className="frost absolute inset-x-1.5 bottom-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-[16px] px-2.5 pb-2 pt-2.5 sm:inset-x-2 sm:bottom-2 sm:gap-x-3 sm:gap-y-0.5 sm:rounded-[20px] sm:py-3 sm:pl-3.5 sm:pr-3">
         <div className="line-clamp-2 text-[13.5px] font-medium leading-[1.2] tracking-[-0.02em] col-span-2 sm:col-span-1 sm:line-clamp-1 sm:text-[15px] sm:leading-tight">{card.title}</div>
         {published && state !== "trash" ? (
-          <div className={cn("flex min-w-0 items-center gap-1 text-[11px] font-medium col-start-1 row-start-2 sm:text-[12px]", state === "trial" ? "text-[#b8632a]" : "text-[var(--wine)]")}>
+          <div className={cn("flex min-w-0 items-center gap-1 text-[11px] font-medium col-start-1 row-start-2 sm:text-[12px]", state === "trial" ? "text-[#b8632a]" : "text-[var(--pub)]")}>
             <Check className="hidden h-3 w-3 shrink-0 sm:block" strokeWidth={3} />
             <span className="truncate sm:hidden">{state === "trial" ? "пробно" : "выложен"} {shortDate(card.published_at)}</span>
             <span className="hidden truncate sm:inline">{publishedLabel(state, card.published_at)}</span>

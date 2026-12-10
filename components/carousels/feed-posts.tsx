@@ -55,8 +55,8 @@ const PostTile = memo(function PostTile({ card, type, index, onOpen }: { card: C
       <span className="frost absolute left-2 top-2 inline-flex h-6 items-center rounded-full px-2 text-[11px] font-medium">{formatLabel(type) || "Пост"}</span>
       <div className="frost absolute inset-x-1.5 bottom-1.5 rounded-[14px] px-2.5 py-2 sm:inset-x-2 sm:bottom-2 sm:rounded-[16px]">
         <div className="line-clamp-2 text-[13px] font-medium leading-tight sm:text-[14px]">{card.title}</div>
-        <div className={cn("mt-0.5 flex items-center gap-1.5 text-[11px] sm:text-[12px]", published ? "text-[var(--wine)]" : "text-[var(--ink-soft)]")}>
-          <span className={cn("h-[6px] w-[6px] shrink-0 rounded-full", published ? "bg-[var(--wine-2)]" : "bg-[rgba(18,17,19,.22)]")} />
+        <div className={cn("mt-0.5 flex items-center gap-1.5 text-[11px] sm:text-[12px]", published ? "text-[var(--pub)]" : "text-[var(--ink-soft)]")}>
+          <span className={cn("h-[6px] w-[6px] shrink-0 rounded-full", published ? "bg-[var(--pub-2)]" : "bg-[rgba(18,17,19,.22)]")} />
           {published ? `выложен ${shortDate(card.published_at)}` : "не выложен"}
         </div>
       </div>

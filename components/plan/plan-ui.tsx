@@ -8,6 +8,7 @@ import { coverCandidates, resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import type { PlanCard } from "@/lib/plan/board";
 import { monthNameRu, monthTitleRu } from "@/lib/plan/dates";
 import { cn } from "@/lib/utils";
+import { bigNumberClass } from "@/lib/num-size";
 
 /** Hatched "free" box, the same as on the reels page. */
 export const HATCH =
@@ -277,9 +278,9 @@ export function PdfButton({ onClick, busy }: { onClick: () => void; busy: boolea
 function Big({ value, unit, dark }: { value: number; unit: ReactNode; dark?: boolean }) {
   const shown = useCountUp(value);
   return (
-    <div className="flex items-end gap-2.5">
-      <span className="num text-[52px] sm:text-[76px]">{shown}</span>
-      <span className={cn("mb-1 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
+    <div className="flex min-w-0 items-end gap-2.5">
+      <span className={cn("num shrink-0", bigNumberClass(value, "76"))}>{shown}</span>
+      <span className={cn("mb-1 min-w-0 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
     </div>
   );
 }

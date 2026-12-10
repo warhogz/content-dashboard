@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, CalendarDays, CircleCheck, FileDown, FlaskConical, ImageOff, Plus, Search, Send, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { bigNumberClass } from "@/lib/num-size";
 import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
 import { useToast } from "@/components/ui/toast";
 import { Atmosphere } from "@/components/atmosphere";
@@ -73,9 +74,9 @@ function TileHead({ icon, title, sub, dark, corner }: { icon: React.ReactNode; t
 function Big({ value, unit, dark }: { value: number; unit: React.ReactNode; dark?: boolean }) {
   const shown = useCountUp(value);
   return (
-    <div className="flex items-end gap-2.5">
-      <span className="num text-[52px] sm:text-[84px]">{shown}</span>
-      <span className={cn("mb-1 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
+    <div className="flex min-w-0 items-end gap-2.5">
+      <span className={cn("num shrink-0", bigNumberClass(value))}>{shown}</span>
+      <span className={cn("mb-1 min-w-0 text-[12px] leading-snug sm:text-[13px]", dark ? "text-white/65" : "text-[var(--ink-soft)]")}>{unit}</span>
     </div>
   );
 }
@@ -461,9 +462,10 @@ export function ReelsPage({
 
         <Tile className="t-green" active={tab === "ready"} onClick={() => pickTab("ready")} index={5}>
           <TileHead icon={<CircleCheck className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Готовы" sub="к публикации" />
-          <div className="flex items-end">
+          <div>
             <Big value={readyWaiting} unit={<>{plural(readyWaiting, "ролик", "ролика", "роликов")}<br />ждут</>} />
-            <div className="ml-auto hidden h-11 w-24 items-end gap-1 sm:flex" title="Новые ролики по неделям">
+            {/* Own row under the number (like the other tiles), so a 3-digit count can't push it out. */}
+            <div className="mt-2.5 flex h-[18px] items-end gap-[3px] sm:mt-3.5 sm:h-7 sm:gap-1" title="Новые ролики по неделям">
               {addedByWeek.map((height, index) => (
                 <i
                   key={index}
@@ -481,16 +483,17 @@ export function ReelsPage({
             title="Пробный режим"
             sub={counts.trial ? `выложено пробно: ${trialPosted} из ${counts.trial}` : "тестируем"}
           />
-          <div className="flex items-end">
+          <div>
             <Big value={counts.trial} unit={plural(counts.trial, "ролик", "ролика", "роликов")} />
+            {/* Own row under the number, so a 3-digit count never slides under the covers. */}
             {trialCovers.length ? (
-              <div className="mb-1 ml-auto hidden -space-x-3 sm:flex">
+              <div className="mt-2 hidden -space-x-2.5 sm:flex">
                 {trialCovers.map((card, index) => (
                   <ReelCover
                     key={card.id}
                     src={card.thumbnail_url}
                     alt=""
-                    className="h-12 w-10 rounded-xl shadow-[0_0_0_2px_rgba(255,255,255,.8),0_6px_14px_-6px_rgba(0,0,0,.4)] [animation:rise_.7s_var(--spring)_both]"
+                    className="h-9 w-7 rounded-lg shadow-[0_0_0_2px_rgba(255,255,255,.8),0_6px_14px_-6px_rgba(0,0,0,.4)] [animation:rise_.7s_var(--spring)_both]"
                     imgClassName=""
                   />
                 ))}
@@ -514,7 +517,7 @@ export function ReelsPage({
                 return (
                   <i
                     key={index}
-                    className={cn("h-[18px] rounded-md sm:h-7 sm:rounded-lg", on ? "bg-[image:var(--wine-grad)] [animation:rise_.6s_var(--spring)_both]" : "bg-[rgba(18,17,19,.06)]")}
+                    className={cn("h-[18px] rounded-md sm:h-7 sm:rounded-lg", on ? "bg-[image:var(--pub-grad)] [animation:rise_.6s_var(--spring)_both]" : "bg-[rgba(18,17,19,.06)]")}
                     style={on ? { animationDelay: `${0.4 + index * 0.07}s` } : undefined}
                   />
                 );

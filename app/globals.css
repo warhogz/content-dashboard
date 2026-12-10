@@ -26,6 +26,10 @@
 --wine-3:#c46b7f;
 --wine-soft:rgba(110,38,57,.08);
 --wine-grad:linear-gradient(135deg,#4c1525 0%,#7a2c41 48%,#a9506a 100%);
+/* «Опубликован»: a calm green, so a done reel never looks like an error */
+--pub:#2f7d4f;
+--pub-2:#3f9a64;
+--pub-grad:linear-gradient(135deg,#2a7349 0%,#3c9862 52%,#6dbf8b 100%);
 
 /* Motion */
 --ease:cubic-bezier(.2,.8,.2,1);
@@ -256,10 +260,23 @@ box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.3
 .glass-clear::before{opacity:.12!important}
 /* Thin glass plate for text over photos */
 .frost{
-background:rgba(255,255,255,.52);
--webkit-backdrop-filter:blur(18px) saturate(170%);
-backdrop-filter:blur(18px) saturate(170%);
+/* Milky enough to read on its own: on older Macs (old Safari, weak graphics, 100+ cards on a page)
+   the blur is often dropped, and a thin .52 white left text unreadable over photos. */
+background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.6));
+-webkit-backdrop-filter:blur(16px) saturate(170%);
+backdrop-filter:blur(16px) saturate(170%);
 box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,255,255,.25),0 8px 22px -10px rgba(18,17,19,.35);
+}
+/* No blur at all (old browsers) or «Reduce transparency» turned on in macOS: solid frosted white instead. */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+.frost{background:rgba(255,255,255,.9)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.88))}
+.glass-clear{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.84))}
+}
+@media (prefers-reduced-transparency:reduce){
+.frost{background:rgba(255,255,255,.9)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.88))}
+.glass-clear{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.84))}
 }
 
 /* Mesh tiles with grain */
@@ -327,7 +344,7 @@ textarea.field{height:auto;min-height:92px;padding:12px 16px;line-height:1.45}
 /* iOS-style switch: <button class="switch" aria-checked> */
 .switch{flex:none;position:relative;width:46px;height:28px;border-radius:999px;background:rgba(18,17,19,.14);box-shadow:inset 0 1px 2px rgba(18,17,19,.12);transition:background .3s var(--ease)}
 .switch::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(18,17,19,.25);transition:transform .45s var(--spring)}
-.switch[aria-checked="true"]{background:var(--wine-grad);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.switch[aria-checked="true"]{background:var(--pub-grad);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 .switch[aria-checked="true"]::after{transform:translateX(18px)}
 .switch-trial[aria-checked="true"]{background:linear-gradient(135deg,#c9692a,#e58c4c 55%,#f1ae74)}
 .switch-sm{width:40px;height:24px}
