@@ -29,9 +29,18 @@ function digest(value: string) {
 /** Name of the agent that owns this key, or null. Compared in constant time. */
 export function agentForKey(key: string | null | undefined): string | null {
   if (!key) return null;
-  const given = digest(key.trim());
+  // People often paste the key the way it sits in Vercel ("chatgpt:KEY"), in quotes or with "Bearer ".
+  // Accept those too: try the cleaned value, then the part after "name:".
+  const cleaned = key.trim().replace(/^["']|["']$/g, "").replace(/^Bearer\s+/i, "").trim();
+  const colon = cleaned.indexOf(":");
+  const candidates = colon > 0 ? [cleaned, cleaned.slice(colon + 1).trim()] : [cleaned];
   let found: string | null = null;
-  for (const item of agentKeys()) if (timingSafeEqual(given, digest(item.key))) found = item.name;
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const given = digest(candidate);
+    for (const item of agentKeys()) if (timingSafeEqual(given, digest(item.key))) found = item.name;
+    if (found) break;
+  }
   return found;
 }
 
