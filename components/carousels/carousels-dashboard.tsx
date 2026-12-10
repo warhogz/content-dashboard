@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { calendarDay, todayDate } from "@/lib/time";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowUpRight, CircleCheck, ClipboardCopy, FileDown, Flame, GalleryHorizontalEnd, Layers, LayoutGrid, ListFilter, Plus, Search, Send, Settings2, Table2, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronDown, CircleCheck, ClipboardCopy, FileDown, Flame, GalleryHorizontalEnd, Layers, LayoutGrid, ListFilter, Plus, Search, Send, Settings2, Table2, X } from "lucide-react";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { Atmosphere } from "@/components/atmosphere";
 import { useCountUp } from "@/components/use-count-up";
@@ -32,7 +32,7 @@ import {
 } from "@/lib/supabase/carousel-actions";
 import type { CarouselsPageData } from "@/lib/supabase/carousel-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { CarouselFlag, CarouselRow } from "@/lib/types";
+import { CarouselFlag, CarouselRow, CarouselStatusRow } from "@/lib/types";
 
 type ViewMode = "board" | "table";
 const VIEW_KEY = "carousels-view";
@@ -103,6 +103,33 @@ function FilterGroup({ label, children }: { label: string; children: React.React
   );
 }
 
+const DRAFTS_OPEN_KEY = "carousels-drafts-open";
+
+/** «Не готовы»: carousels still in work. Folded by default so they don't catch the eye; the choice is remembered. */
+function DraftsSection({ carousels, statuses, open, onToggle }: { carousels: CarouselRow[]; statuses: CarouselStatusRow[]; open: boolean; onToggle: () => void }) {
+  const toggle = onToggle;
+  return (
+    <section id="carousel-drafts" className="scroll-mt-24 mt-12 border-t border-[var(--hair)] pt-6 sm:mt-16">
+      <button type="button" onClick={toggle} aria-expanded={open} className="group flex w-full items-center gap-3 text-left">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[rgba(18,17,19,.05)] text-[var(--ink-soft)]">
+          <ChevronDown className={cn("h-4 w-4 transition-transform", open ? "rotate-0" : "-rotate-90")} />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[18px] font-medium tracking-[-0.02em] text-[var(--ink-soft)] group-hover:text-[var(--ink)] sm:text-[20px]">
+            Не готовы <span className="font-normal text-[var(--ink-faint)]">{carousels.length}</span>
+          </span>
+          <span className="block text-[13px] text-[var(--ink-faint)]">Для нас: System Carousels в работе. Когда карусель готова, она переезжает наверх.</span>
+        </span>
+      </button>
+      {open ? (
+        <div className="mt-5">
+          <CarouselBoard carousels={carousels} statuses={statuses} />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function applyPatch(carousel: CarouselRow, patch: CarouselPatch): CarouselRow {
   const next = { ...carousel, ...patch } as CarouselRow;
   if ("flags" in patch) next.flags = normalizeFlags(patch.flags);
@@ -133,6 +160,22 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const [showPublished, setShowPublished] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  useEffect(() => {
+    try {
+      setDraftsOpen(window.localStorage.getItem(DRAFTS_OPEN_KEY) === "1");
+    } catch {}
+  }, []);
+  const setDrafts = useCallback((value: boolean) => {
+    setDraftsOpen(value);
+    try {
+      window.localStorage.setItem(DRAFTS_OPEN_KEY, value ? "1" : "0");
+    } catch {}
+  }, []);
+  const showDrafts = () => {
+    setDrafts(true);
+    window.setTimeout(() => document.getElementById("carousel-drafts")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [lastOpenId, setLastOpenId] = useState<string | null>(null);
@@ -328,10 +371,23 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       .sort((a, b) => a.number - b.number);
   }, [scoped, deferredSearch, statusFilter, flagFilter, projectFilter, showPublished, showArchived, publishedStatus?.id]);
 
+  // System Carousels shows only finished work («Готово», «Опубликовано»). Everything else («Не готово»)
+  // is our kitchen: it lives in a folded block at the very bottom of the page.
+  const isDraftStatus = useCallback(
+    (statusId: string) => {
+      const slug = statusById.get(statusId)?.slug;
+      return slug !== CAROUSEL_SLUG.ready && slug !== CAROUSEL_SLUG.published;
+    },
+    [statusById]
+  );
+  const shown = useMemo(() => filtered.filter((carousel) => !isDraftStatus(carousel.status_id)), [filtered, isDraftStatus]);
+  const drafts = useMemo(() => filtered.filter((carousel) => isDraftStatus(carousel.status_id)), [filtered, isDraftStatus]);
+  const draftStatuses = useMemo(() => statuses.filter((status) => isDraftStatus(status.id)), [statuses, isDraftStatus]);
+
   const boardStatuses = useMemo(() => {
     if (statusFilter) return statuses.filter((status) => status.id === statusFilter);
-    return statuses.filter((status) => showPublished || status.id !== publishedStatus?.id);
-  }, [statuses, statusFilter, showPublished, publishedStatus?.id]);
+    return statuses.filter((status) => !isDraftStatus(status.id) && (showPublished || status.id !== publishedStatus?.id));
+  }, [statuses, statusFilter, showPublished, publishedStatus?.id, isDraftStatus]);
 
   // Statuses that have carousels come first, empty ones go to the end of the chip row.
   const counters = useMemo(() => {
@@ -342,10 +398,11 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const hot = useMemo(
     () =>
       active
+        .filter((carousel) => !isDraftStatus(carousel.status_id))
         .map((carousel) => ({ carousel, reasons: hotReasons(carousel, statusById.get(carousel.status_id), now) }))
         .filter((item) => item.reasons.length)
         .sort((a, b) => Number(b.reasons.includes("urgent")) - Number(a.reasons.includes("urgent")) || a.carousel.number - b.carousel.number),
-    [active, statusById, now]
+    [active, statusById, now, isDraftStatus]
   );
 
   const filtersActive = Boolean(search || statusFilter || flagFilter || projectFilter || showPublished || showArchived);
@@ -549,7 +606,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                     <button
                       key={status.id}
                       type="button"
-                      onClick={() => setStatusFilter(statusFilter === status.id ? "" : status.id)}
+                      onClick={() => (isDraftStatus(status.id) ? showDrafts() : setStatusFilter(statusFilter === status.id ? "" : status.id))}
                       className={cn("flex h-9 items-center gap-2 rounded-full px-2.5 text-left text-[13px] transition", statusFilter === status.id ? "bg-[var(--ink)] text-white" : "hover:bg-white/70")}
                     >
                       <StatusDot color={status.color} size={7} />
@@ -708,7 +765,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
           <section className="mt-8 sm:mt-12">
             <div className="rv flex flex-wrap items-center gap-3" style={{ "--i": 9 } as React.CSSProperties}>
               <h2 className="whitespace-nowrap text-[24px] font-medium tracking-[-0.035em] sm:text-[28px]">
-                {statusFilterTitle ? `System Carousels · ${statusFilterTitle}` : "System Carousels"} <span className="font-normal text-[var(--ink-faint)]">{filtered.length}</span>
+                {statusFilterTitle ? `System Carousels · ${statusFilterTitle}` : "System Carousels"} <span className="font-normal text-[var(--ink-faint)]">{shown.length}</span>
               </h2>
 
               <div className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:flex-wrap lg:px-0">
@@ -716,7 +773,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                   Все
                 </button>
                 {/* Empty statuses are left out: there is nothing to show under them. */}
-                {counters.filter(({ status, count }) => count || statusFilter === status.id).map(({ status, count }) => (
+                {counters.filter(({ status, count }) => !isDraftStatus(status.id) && (count || statusFilter === status.id)).map(({ status, count }) => (
                   <button
                     key={status.id}
                     type="button"
@@ -829,19 +886,19 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
               </div>
             ) : null}
 
-            {filtersActive ? <div className="mt-3 text-[13px] text-[var(--ink-soft)]">Показано {filtered.length} из {scoped.length}</div> : null}
+            {filtersActive ? <div className="mt-3 text-[13px] text-[var(--ink-soft)]">Показано {shown.length} из {scoped.filter((carousel) => !isDraftStatus(carousel.status_id)).length}</div> : null}
 
             <div className="mt-4 sm:mt-6">
-              {filtered.length ? (
+              {shown.length ? (
                 view === "board" ? (
-                  <CarouselBoard carousels={filtered} statuses={boardStatuses} />
+                  <CarouselBoard carousels={shown} statuses={boardStatuses} />
                 ) : (
                   <>
                     <div className="hidden md:block">
-                      <CarouselTable carousels={filtered} />
+                      <CarouselTable carousels={shown} />
                     </div>
                     <div className="md:hidden">
-                      <CarouselBoard carousels={filtered} statuses={boardStatuses} desktop={false} />
+                      <CarouselBoard carousels={shown} statuses={boardStatuses} desktop={false} />
                     </div>
                   </>
                 )
@@ -850,9 +907,9 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                   <span className="grid h-14 w-14 place-items-center rounded-full bg-white/70 text-[var(--ink-faint)]">
                     <GalleryHorizontalEnd className="h-6 w-6" strokeWidth={1.5} />
                   </span>
-                  <div className="display mt-4 text-[28px]">{scoped.length ? "Ничего не нашлось" : "Пока нет каруселей"}</div>
+                  <div className="display mt-4 text-[28px]">{filtersActive ? "Ничего не нашлось" : scoped.length ? "Готовых пока нет" : "Пока нет каруселей"}</div>
                   <p className="mt-2 text-[14px] text-[var(--ink-soft)]">
-                    {scoped.length ? "Попробуй другой фильтр или нажми «Сбросить»." : editable ? "Нажми «Добавить карусель», чтобы завести первую." : "Карусели добавляются в режиме правки."}
+                    {filtersActive ? "Попробуй другой фильтр или нажми «Сбросить»." : scoped.length ? "Те, что в работе, — в блоке «Не готовы» внизу страницы." : editable ? "Нажми «Добавить карусель», чтобы завести первую." : "Карусели добавляются в режиме правки."}
                   </p>
                 </div>
               )}
@@ -861,6 +918,9 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
 
           {/* ---------- Posts and carousels from the feed (cards of the format «Карусель или пост») ---------- */}
           {feed ? <FeedPostsSection data={feed} editable={editable} /> : null}
+
+          {/* ---------- Not ready yet: our own block, folded, at the very bottom ---------- */}
+          {drafts.length ? <DraftsSection carousels={drafts} statuses={draftStatuses} open={draftsOpen} onToggle={() => setDrafts(!draftsOpen)} /> : null}
 
           {/* ---------- Selection bar ---------- */}
           <div
