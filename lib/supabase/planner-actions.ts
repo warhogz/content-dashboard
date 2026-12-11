@@ -1,5 +1,6 @@
 "use server";
 
+import { carouselItemId, carouselUuid, isCarouselItem } from "@/lib/plan/board";
 import { isValidMonthKey, monthKeyToLabel } from "@/lib/plan/dates";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
@@ -72,31 +73,61 @@ async function findWeekId(supabase: Writer, account: ProjectKey, month: string, 
   return inserted.data.id as string;
 }
 
+/*
+  A slot holds a card id or, for a System Carousel, "c:<uuid>" (see lib/plan/board.ts).
+  In the table that is card_id or carousel_id. carousel_id appears after supabase/add-plan-carousels.sql,
+  so entries are read with "*" and carousel_id is only written for carousels: reels keep working before that SQL.
+*/
+type Entry = { id: string; card_id: string | null; carousel_id?: string | null };
+type Column = "card_id" | "carousel_id";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function columnOf(itemId: string): { column: Column; value: string } {
+  if (!isCarouselItem(itemId)) return { column: "card_id", value: itemId };
+  const value = carouselUuid(itemId);
+  if (!UUID.test(value)) throw new Error("Неверная карусель");
+  return { column: "carousel_id", value };
+}
+
+function itemOf(entry: Entry) {
+  return entry.card_id || (entry.carousel_id ? carouselItemId(entry.carousel_id) : "");
+}
+
+/** Readable message when the database has no carousel_id yet. */
+function explain(message: string) {
+  return /carousel_id/.test(message) ? "В базе ещё нет места для System Carousels в Плане: запусти supabase/add-plan-carousels.sql в Supabase (SQL Editor)" : message;
+}
+
 async function findEntry(supabase: Writer, weekId: string, slot: PlanSlotInput) {
   const { data, error } = await supabase
     .from("plan_entries")
-    .select("id, card_id")
+    .select("*")
     .eq("plan_week_id", weekId)
     .eq("day_key", slot.day)
     .eq("role", roleOf(slot.pos))
     .eq("position", slot.pos)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data as { id: string; card_id: string } | null;
+  return data as Entry | null;
 }
 
-async function deleteWhere(supabase: Writer, column: "id" | "plan_week_id", value: string, cardId?: string) {
+async function deleteWhere(supabase: Writer, column: "id" | "plan_week_id", value: string, itemId?: string) {
   let query = supabase.from("plan_entries").delete().eq(column, value);
-  if (cardId) query = query.eq("card_id", cardId);
+  if (itemId) {
+    const item = columnOf(itemId);
+    query = query.eq(item.column, item.value);
+  }
   const { error } = await query;
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(explain(error.message));
 }
 
-async function insertEntry(supabase: Writer, weekId: string, slot: PlanSlotInput, cardId: string) {
+async function insertEntry(supabase: Writer, weekId: string, slot: PlanSlotInput, itemId: string) {
+  const item = columnOf(itemId);
   const { error } = await supabase
     .from("plan_entries")
-    .insert({ plan_week_id: weekId, card_id: cardId, day_key: slot.day, role: roleOf(slot.pos), position: slot.pos });
-  if (error) throw new Error(error.message);
+    .insert({ plan_week_id: weekId, [item.column]: item.value, day_key: slot.day, role: roleOf(slot.pos), position: slot.pos });
+  if (error) throw new Error(explain(error.message));
 }
 
 async function run(task: (supabase: Writer) => Promise<void>): Promise<PlanActionResult> {
@@ -123,14 +154,18 @@ export async function setPlanSlotAction(slot: PlanSlotInput, cardId: string | nu
       if (current) await deleteWhere(supabase, "id", current.id);
       return;
     }
-    if (current?.card_id === cardId) return;
+    if (current && itemOf(current) === cardId) return;
 
     // One card per week: drop its other usage in this week first.
     await deleteWhere(supabase, "plan_week_id", weekId, cardId);
 
     if (current) {
-      const { error } = await supabase.from("plan_entries").update({ card_id: cardId }).eq("id", current.id);
-      if (error) throw new Error(error.message);
+      const item = columnOf(cardId);
+      // Clear the other column only when it exists (it does once a carousel could be planned).
+      const patch: Record<string, string | null> =
+        item.column === "carousel_id" ? { carousel_id: item.value, card_id: null } : "carousel_id" in current ? { card_id: item.value, carousel_id: null } : { card_id: item.value };
+      const { error } = await supabase.from("plan_entries").update(patch).eq("id", current.id);
+      if (error) throw new Error(explain(error.message));
     } else {
       await insertEntry(supabase, weekId, slot, cardId);
     }
@@ -154,18 +189,20 @@ export async function movePlanSlotAction(from: PlanSlotInput, to: PlanSlotInput)
 
     await deleteWhere(supabase, "id", moving.id);
     if (other) await deleteWhere(supabase, "id", other.id);
-    await deleteWhere(supabase, "plan_week_id", toWeekId, moving.card_id);
-    if (other) await deleteWhere(supabase, "plan_week_id", fromWeekId, other.card_id);
+    const movingItem = itemOf(moving);
+    const otherItem = other ? itemOf(other) : null;
+    await deleteWhere(supabase, "plan_week_id", toWeekId, movingItem);
+    if (otherItem) await deleteWhere(supabase, "plan_week_id", fromWeekId, otherItem);
 
     try {
-      await insertEntry(supabase, toWeekId, to, moving.card_id);
-      if (other) await insertEntry(supabase, fromWeekId, from, other.card_id);
+      await insertEntry(supabase, toWeekId, to, movingItem);
+      if (otherItem) await insertEntry(supabase, fromWeekId, from, otherItem);
     } catch (error) {
-      // Put both cards back where they were so nothing is lost.
-      await supabase.from("plan_entries").delete().eq("plan_week_id", toWeekId).eq("card_id", moving.card_id);
-      if (other) await supabase.from("plan_entries").delete().eq("plan_week_id", fromWeekId).eq("card_id", other.card_id);
-      await insertEntry(supabase, fromWeekId, from, moving.card_id).catch(() => undefined);
-      if (other) await insertEntry(supabase, toWeekId, to, other.card_id).catch(() => undefined);
+      // Put both back where they were so nothing is lost.
+      await deleteWhere(supabase, "plan_week_id", toWeekId, movingItem).catch(() => undefined);
+      if (otherItem) await deleteWhere(supabase, "plan_week_id", fromWeekId, otherItem).catch(() => undefined);
+      await insertEntry(supabase, fromWeekId, from, movingItem).catch(() => undefined);
+      if (otherItem) await insertEntry(supabase, toWeekId, to, otherItem).catch(() => undefined);
       throw error;
     }
   });

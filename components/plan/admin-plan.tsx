@@ -9,6 +9,7 @@ import { PlanPrint, usePlanPrint } from "@/components/plan/plan-print";
 import {
   DayLabel,
   FrostTitle,
+  KindPill,
   HATCH,
   MonthNav,
   PdfButton,
@@ -133,7 +134,17 @@ const Slot = memo(function Slot({
         {card ? (
           <span key={card.id} className="absolute inset-0 block [animation:planDrop_.6s_var(--spring)_both]">
             <PlanCover card={card} className="absolute inset-0 aspect-auto" imgClassName={main ? "group-hover/slot:scale-[1.06]" : undefined} />
-            {main ? <FrostTitle title={card.title} sub={card.project_name} /> : null}
+            {main ? (
+              <>
+                {card.kind !== "reel" ? (
+                  <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
+                    <KindPill card={card} />
+                    {card.status_slug === "not_ready" ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">не готова</span> : null}
+                  </span>
+                ) : null}
+                <FrostTitle title={card.title} sub={card.project_name} />
+              </>
+            ) : null}
           </span>
         ) : (
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--ink-faint)]">

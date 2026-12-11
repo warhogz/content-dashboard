@@ -12,6 +12,7 @@ import {
 } from "@/lib/supabase/card-actions";
 import { createCarouselAction, deleteCarouselStatusAction, saveCarouselStatusAction, updateCarouselAction, type CarouselPatch } from "@/lib/supabase/carousel-actions";
 import { clearPlanWeekAction, movePlanSlotAction, setPlanSlotAction, type PlanSlotInput } from "@/lib/supabase/planner-actions";
+import { carouselItemId, carouselUuid, isCarouselItem } from "@/lib/plan/board";
 import { upsertBloggerAction } from "@/lib/supabase/blogger-actions";
 import { upsertMediaOutletAction } from "@/lib/supabase/media-actions";
 import { upsertPlanMetadataCatalogItemAction } from "@/lib/supabase/plan-catalog-actions";
@@ -299,20 +300,27 @@ async function readPlanMonth(acc: ProjectKey, month: string) {
     .eq("month_sort_date", `${month}-01`);
   if (error) throw new ToolError(error.message);
   const weekKeyById = new Map((weeks ?? []).map((week) => [week.id as string, week.week_key as PlannedWeek]));
-  const { data: entries } = weekKeyById.size
-    ? await supabase.from("plan_entries").select("plan_week_id, card_id, day_key, role, position").in("plan_week_id", Array.from(weekKeyById.keys()))
+  const { data: rawEntries } = weekKeyById.size
+    ? await supabase.from("plan_entries").select("*").in("plan_week_id", Array.from(weekKeyById.keys()))
     : { data: [] };
-  const cardIds = Array.from(new Set((entries ?? []).map((entry) => entry.card_id as string)));
+  const entries = (rawEntries ?? []) as { plan_week_id: string; card_id: string | null; carousel_id?: string | null; day_key: string; role: string; position: number }[];
+  const cardIds = Array.from(new Set(entries.map((entry) => entry.card_id).filter((id): id is string => Boolean(id))));
+  const carouselIds = Array.from(new Set(entries.map((entry) => entry.carousel_id).filter((id): id is string => Boolean(id))));
   const { data: cards } = cardIds.length ? await supabase.from("cards").select(CARD_COLUMNS).in("id", cardIds) : { data: [] };
   const cardById = new Map(((cards ?? []) as unknown as CardRow[]).map((row) => [row.id, row]));
+  const { data: carousels } = carouselIds.length ? await supabase.from("carousels").select("*").in("id", carouselIds) : { data: [] };
+  const statuses = carouselIds.length ? await carouselStatuses() : [];
+  const carouselById = new Map(((carousels ?? []) as Record<string, unknown>[]).map((row) => [String(row.id), row]));
 
-  const slot = new Map<string, ReturnType<typeof shortCard>>();
-  for (const entry of entries ?? []) {
-    const week = weekKeyById.get(entry.plan_week_id as string);
-    const row = cardById.get(entry.card_id as string);
-    if (!week || !row) continue;
+  const slot = new Map<string, PlanItem>();
+  for (const entry of entries) {
+    const week = weekKeyById.get(entry.plan_week_id);
+    const card = entry.card_id ? cardById.get(entry.card_id) : null;
+    const carousel = entry.carousel_id ? carouselById.get(entry.carousel_id) : null;
+    const item = card ? shortCard(card) : carousel ? shortCarousel(carousel, statuses) : null;
+    if (!week || !item) continue;
     const pos = entry.role === "main" ? 0 : Number(entry.position);
-    slot.set(`${week}|${entry.day_key}|${pos}`, shortCard(row));
+    slot.set(`${week}|${entry.day_key}|${pos}`, item);
   }
 
   return monthWeeks(month).map((week) => ({
@@ -332,8 +340,24 @@ async function readPlanMonth(acc: ProjectKey, month: string) {
 }
 
 function shortCard(row: CardRow) {
-  return { id: row.id, title: row.title, format: formatOf(row), state: stateOf(row), published_at: row.published_at ?? null };
+  return { id: row.id, title: row.title, format: formatOf(row) as string, state: stateOf(row) as string, published_at: row.published_at ?? null, number: null as number | null };
 }
+
+/** A System Carousel in the Plan: its id there is "c:<uuid>". */
+function shortCarousel(row: Record<string, unknown>, statuses: StatusRow[]) {
+  const status = statuses.find((item) => item.id === row.status_id);
+  const trial = Array.isArray(row.flags) && (row.flags as string[]).includes("trial");
+  return {
+    id: carouselItemId(String(row.id)),
+    title: String(row.title ?? ""),
+    format: "system_carousel",
+    state: trial ? "trial" : status?.slug === "ready" || status?.slug === "published" ? String(status.slug) : "not_ready",
+    published_at: (row.published_at as string | null) ?? null,
+    number: Number(row.number) || null
+  };
+}
+
+type PlanItem = ReturnType<typeof shortCard>;
 
 /* ---------- Carousels ---------- */
 
@@ -558,7 +582,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         carousels_count: (carousels ?? []).length,
         catalogs,
         plan_rules:
-          "План: для каждого аккаунта, по неделям месяца; дни — понедельник–четверг; в каждом дне основной ролик (main) и два запасных (alt1, alt2). Один ролик — один раз в неделю.",
+          "План: для каждого аккаунта, по неделям месяца; дни — понедельник–четверг; в каждом дне основной (main) и два запасных (alt1, alt2). Ставить можно ролики (Рилс, YouTube), «Карусели» и System Carousels (их id в Плане — c:<uuid>, см. plan_candidates). Одно и то же — один раз в неделю.",
         deleting: "Удалять навсегда агент не может: ролики и посты — в корзину (set_card_state trash), карусели — в архив (update_carousel archived=true)."
       };
     }
@@ -767,50 +791,95 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: "plan_candidates",
-    title: "Ролики, которые можно поставить в План",
+    title: "Что можно поставить в План",
     description:
-      "Общий пул для Плана, как на сайте: Рилс и YouTube аккаунта, ещё не выложенные и не скрытые; сначала обычные, потом из корзины. Видно, стоит ли ролик уже в Плане.",
+      "Общий пул для Плана, как на сайте: Рилс и YouTube, «Карусели» (посты/карусели ленты) и System Carousels аккаунта, ещё не выложенные и не скрытые; сначала обычные, потом из корзины. У System Carousels id вида c:<uuid> — его и передавай в set_plan_slot. Видно, стоит ли уже в Плане.",
     readOnly: true,
     inputSchema: {
       type: "object",
-      properties: { account: ACCOUNT, search: { type: "string" }, limit: { type: "integer" } },
+      properties: {
+        account: ACCOUNT,
+        kind: { type: "string", enum: ["all", "reels", "posts", "system_carousels"], description: "reels — Рилс и YouTube, posts — «Карусели» ленты, system_carousels — System Carousels. По умолчанию all" },
+        search: { type: "string" },
+        limit: { type: "integer" }
+      },
       required: ["account"]
     },
     run: async (args) => {
       const acc = account(args.account, null);
+      const kind = text(args, "kind") || "all";
+      if (!["all", "reels", "posts", "system_carousels"].includes(kind)) throw new ToolError("kind: all, reels, posts или system_carousels");
       const supabase = db();
-      const { data, error } = await supabase.from("cards").select(CARD_COLUMNS).eq("project_key", acc).not("is_hidden", "is", true).order("created_at", { ascending: false });
-      if (error) throw new ToolError(error.message);
       const search = text(args, "search").toLowerCase();
-      const rows = ((data ?? []) as unknown as CardRow[])
-        .filter((row) => formatOf(row) !== "post" && !row.published_at && (!search || row.title.toLowerCase().includes(search)))
-        .sort((a, b) => Number(stateOf(a) === "trash") - Number(stateOf(b) === "trash"));
-      const shown = rows.slice(0, limitOf(args, 100));
-      const { data: entries } = shown.length
-        ? await supabase.from("plan_entries").select("card_id").in("card_id", shown.map((row) => row.id))
-        : { data: [] };
-      const planned = new Set((entries ?? []).map((entry) => entry.card_id as string));
-      return { total: rows.length, cards: shown.map((row) => ({ ...shortCard(row), project: row.project_name ?? null, already_in_plan: planned.has(row.id) })) };
+      const items: (PlanItem & { project: string | null; trash: boolean })[] = [];
+
+      if (kind !== "system_carousels") {
+        const { data, error } = await supabase.from("cards").select(CARD_COLUMNS).eq("project_key", acc).not("is_hidden", "is", true).order("created_at", { ascending: false });
+        if (error) throw new ToolError(error.message);
+        for (const row of (data ?? []) as unknown as CardRow[]) {
+          const isPost = formatOf(row) === "post";
+          if ((kind === "reels" && isPost) || (kind === "posts" && !isPost)) continue;
+          if (row.published_at || (search && !row.title.toLowerCase().includes(search))) continue;
+          items.push({ ...shortCard(row), project: (row.project_name as string | null) ?? null, trash: stateOf(row) === "trash" });
+        }
+      }
+      if (kind === "all" || kind === "system_carousels") {
+        const { data, error } = await supabase.from("carousels").select("*").eq("project_key", acc).not("is_hidden", "is", true).eq("is_archived", false).is("published_at", null).order("number");
+        if (error) throw new ToolError(error.message);
+        const statuses = await carouselStatuses();
+        for (const row of (data ?? []) as Record<string, unknown>[]) {
+          const title = String(row.title ?? "");
+          if (search && !title.toLowerCase().includes(search) && !String(row.number).includes(search)) continue;
+          items.push({ ...shortCarousel(row, statuses), project: (row.project as string | null) ?? null, trash: false });
+        }
+      }
+      items.sort((a, b) => Number(a.trash) - Number(b.trash));
+      const shown = items.slice(0, limitOf(args, 100));
+
+      const cardIds = shown.filter((item) => !isCarouselItem(item.id)).map((item) => item.id);
+      const carouselIds = shown.filter((item) => isCarouselItem(item.id)).map((item) => carouselUuid(item.id));
+      const planned = new Set<string>();
+      if (cardIds.length) {
+        const { data } = await supabase.from("plan_entries").select("card_id").in("card_id", cardIds);
+        for (const entry of data ?? []) planned.add(String(entry.card_id));
+      }
+      if (carouselIds.length) {
+        const { data } = await supabase.from("plan_entries").select("carousel_id").in("carousel_id", carouselIds);
+        for (const entry of (data ?? []) as { carousel_id: string }[]) planned.add(carouselItemId(entry.carousel_id));
+      }
+      return { total: items.length, cards: shown.map(({ trash: _trash, ...item }) => ({ ...item, already_in_plan: planned.has(item.id) })) };
     }
   },
   {
     name: "set_plan_slot",
-    title: "Поставить ролик в План",
+    title: "Поставить в План",
     description:
-      "Ставит ролик на день (пн–чт) основным (main) или запасным (alt1, alt2). Если ролик уже стоит в этой неделе, он переедет сюда. card_id пустой — освободить место.",
+      "Ставит на день (пн–чт) основным (main) или запасным (alt1, alt2): ролик или «Карусель» — card_id, System Carousel — carousel_id (или card_id вида c:<uuid> из plan_candidates). Если уже стоит в этой неделе, переедет сюда. Без id — освободить место.",
     inputSchema: {
       type: "object",
-      properties: { account: ACCOUNT, date: DATE, position: POSITION, card_id: { type: "string", description: "id ролика; пусто — убрать ролик из этого места" } },
+      properties: {
+        account: ACCOUNT,
+        date: DATE,
+        position: POSITION,
+        card_id: { type: "string", description: "id ролика или «Карусели»; для System Carousel можно c:<uuid>. Пусто — убрать из этого места" },
+        carousel_id: { type: "string", description: "id System Carousel (из list_carousels)" }
+      },
       required: ["account", "date"]
     },
     run: async (args) => {
       const acc = account(args.account, null);
       const slot = slotOf(acc, text(args, "date", true), args.position);
-      const cardId = text(args, "card_id") || null;
-      if (cardId) {
+      const rawCarousel = text(args, "carousel_id");
+      const rawCard = text(args, "card_id");
+      const cardId = rawCarousel ? carouselItemId(rawCarousel.replace(/^c:/, "")) : rawCard || null;
+      if (cardId && isCarouselItem(cardId)) {
+        const { data, error } = await db().from("carousels").select("id, project_key, is_archived").eq("id", carouselUuid(cardId)).maybeSingle();
+        if (error || !data) throw new ToolError("Карусель не найдена");
+        if ((data.project_key || "main") !== acc) throw new ToolError(`Эта карусель из аккаунта ${ACCOUNT_NAME[(data.project_key || "main") as ProjectKey]}`);
+        if (data.is_archived) throw new ToolError("Карусель в архиве — сначала верни её (update_carousel archived=false)");
+      } else if (cardId) {
         const row = await loadCard(cardId);
         if ((row.project_key || "main") !== acc) throw new ToolError(`Этот ролик из аккаунта ${ACCOUNT_NAME[(row.project_key || "main") as ProjectKey]}`);
-        if (formatOf(row) === "post") throw new ToolError("В План ставятся только ролики (Рилс, YouTube)");
       }
       expectOk(await setPlanSlotAction(slot, cardId));
       return { ok: true, message: cardId ? "Поставлено в План" : "Место освобождено", week: (await readPlanMonth(acc, slot.month)).find((week) => week.week === slot.week) };

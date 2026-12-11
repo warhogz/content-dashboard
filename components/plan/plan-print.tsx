@@ -17,6 +17,8 @@ const GREEN = "#2f7d4f";
 const AMBER = "#b8632a";
 
 function formatName(card: PlanCard) {
+  if (card.kind === "carousel") return card.number != null ? `System Carousel ${String(card.number).padStart(3, "0")}` : "System Carousel";
+  if (card.kind === "post") return "Карусель";
   if (card.type_slug === "youtube") return "YouTube";
   if (card.type_slug === "post") return "Пост";
   return "Рилс";
@@ -25,6 +27,7 @@ function formatName(card: PlanCard) {
 function stateName(card: PlanCard) {
   if (isTrashCard(card)) return { label: "Корзина", color: SOFT };
   if (card.status_slug === "trial") return { label: "Пробный", color: AMBER };
+  if (card.status_slug === "not_ready") return { label: "Не готова", color: AMBER };
   return { label: "Готов", color: INK };
 }
 

@@ -2,14 +2,22 @@
 
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { ArrowUp, Search, X } from "lucide-react";
-import { PlanCover, cardMeta } from "@/components/plan/plan-ui";
-import { isTrashCard, type PlanCard, type SlotRef } from "@/lib/plan/board";
+import { KindPill, PlanCover, cardMeta } from "@/components/plan/plan-ui";
+import { isTrashCard, NOT_READY_SLUG, type PlanCard, type PlanKind, type SlotRef } from "@/lib/plan/board";
 import type { ProjectKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const PLAN_DND_TYPE = "application/x-nobel-plan";
 
 const PAGE = 48;
+
+type KindFilter = "all" | PlanKind;
+const KIND_FILTERS: { value: KindFilter; label: string }[] = [
+  { value: "all", label: "Все" },
+  { value: "reel", label: "Рилс" },
+  { value: "post", label: "Карусели" },
+  { value: "carousel", label: "System" }
+];
 
 const LibraryItem = memo(function LibraryItem({
   card,
@@ -43,9 +51,11 @@ const LibraryItem = memo(function LibraryItem({
         )}
       >
         <PlanCover card={card} className="aspect-[4/5] w-full" imgClassName="group-hover:scale-[1.06]" />
-        {planned || card.status_slug === "trial" || isTrashCard(card) ? (
+        {planned || card.kind !== "reel" || card.status_slug === "trial" || isTrashCard(card) ? (
           <div className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
             {planned ? <span className="wine rounded-full px-2 py-0.5 text-[10px] font-medium">в плане</span> : null}
+            <KindPill card={card} small />
+            {card.status_slug === NOT_READY_SLUG ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">не готова</span> : null}
             {isTrashCard(card) ? (
               <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink-soft)]">из корзины</span>
             ) : card.status_slug === "trial" ? (
@@ -94,6 +104,7 @@ export function PlanLibrary({
   onPromote: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<KindFilter>("all");
   const [limit, setLimit] = useState(PAGE);
   const deferredQuery = useDeferredValue(query);
 
@@ -103,12 +114,19 @@ export function PlanLibrary({
     return libraryIds
       .map((id) => cards[id])
       .filter((card) => card && card.project_key === account)
+      .filter((card) => kind === "all" || card.kind === kind)
       .filter((card) => {
         if (!words.length) return true;
-        const haystack = `${card.title} ${card.project_name || ""} ${card.room_zone || ""} ${card.type_title || ""}`.toLowerCase();
+        const haystack = `${card.title} ${cardMeta(card)} ${card.type_title || ""}`.toLowerCase();
         return words.every((word) => haystack.includes(word));
       });
-  }, [account, cards, deferredQuery, libraryIds]);
+  }, [account, cards, deferredQuery, libraryIds, kind]);
+
+  // Kinds this account has at all: no empty chips.
+  const kinds = useMemo(() => {
+    const present = new Set(libraryIds.map((id) => cards[id]).filter((card) => card && card.project_key === account).map((card) => card.kind));
+    return KIND_FILTERS.filter((item) => item.value === "all" || present.has(item.value));
+  }, [account, cards, libraryIds]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -116,13 +134,13 @@ export function PlanLibrary({
         <div className="px-5 pb-2 pt-5">
           <div className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
             <span className={cn("h-[7px] w-[7px] rounded-full", active ? "dot-live" : "bg-[rgba(18,17,19,.2)]")} />
-            {active ? "Выбран день" : "Ролики"}
+            {active ? "Выбран день" : "Ролики и карусели"}
           </div>
           <div key={activeLabel || "none"} className="mt-1 text-[19px] font-medium leading-tight tracking-[-0.03em] text-[var(--ink)] [animation:fadeUp_.4s_var(--ease)_both]">
             {activeLabel || "Нажмите на день в плане"}
           </div>
           {!active ? (
-            <p className="mt-1 text-[13px] leading-snug text-[var(--ink-soft)]">Потом нажмите на ролик — или просто перетащите ролик на нужный день.</p>
+            <p className="mt-1 text-[13px] leading-snug text-[var(--ink-soft)]">Потом нажмите на ролик или карусель — или просто перетащите на нужный день.</p>
           ) : null}
         </div>
       ) : null}
@@ -156,12 +174,30 @@ export function PlanLibrary({
               setQuery(event.target.value);
               setLimit(PAGE);
             }}
-            placeholder="Найти ролик"
+            placeholder="Найти ролик или карусель"
             className="field h-11 rounded-full bg-white/80 pl-10 !text-[16px] sm:!text-[15px]"
           />
         </label>
+        {kinds.length > 2 ? (
+          <div className="no-scrollbar -mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1">
+            {kinds.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                className="chip h-8 shrink-0 px-3 text-[13px]"
+                data-active={kind === item.value}
+                onClick={() => {
+                  setKind(item.value);
+                  setLimit(PAGE);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="mt-2 px-1 text-[12px] text-[var(--ink-soft)]">
-          {active ? (activeCard ? "Нажмите на ролик, чтобы заменить" : "Нажмите на ролик, чтобы поставить") : `${list.length} роликов`}
+          {active ? (activeCard ? "Нажмите, чтобы заменить" : "Нажмите, чтобы поставить") : `В списке: ${list.length}`}
         </div>
       </div>
 
@@ -180,7 +216,7 @@ export function PlanLibrary({
             ))}
           </div>
         ) : (
-          <div className="py-10 text-center text-[14px] text-[var(--ink-soft)]">{query ? "Ничего не нашлось" : "Нет роликов для этого аккаунта"}</div>
+          <div className="py-10 text-center text-[14px] text-[var(--ink-soft)]">{query || kind !== "all" ? "Ничего не нашлось" : "Нечего ставить для этого аккаунта"}</div>
         )}
         {list.length > limit ? (
           <button type="button" onClick={() => setLimit((value) => value + PAGE * 2)} className="chip mx-auto mt-4 flex">

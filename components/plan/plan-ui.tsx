@@ -6,6 +6,7 @@ import { ArrowUpRight, CalendarCheck, ChevronLeft, ChevronRight, CircleDashed, F
 import { useCountUp } from "@/components/use-count-up";
 import { coverCandidates, resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import type { PlanCard } from "@/lib/plan/board";
+import { formatCarouselNumber } from "@/lib/carousels";
 import { monthNameRu, monthTitleRu } from "@/lib/plan/dates";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
@@ -505,7 +506,26 @@ export function FrostTitle({ title, sub }: { title: string; sub?: string | null 
 }
 
 export function cardMeta(card: PlanCard) {
-  return [card.project_name, card.room_zone].filter(Boolean).join(" · ");
+  return [kindLabel(card), card.project_name, card.room_zone].filter(Boolean).join(" · ");
+}
+
+/** Short mark of what it is, for carousels only (a reel needs no mark): «System 016», «Карусель». */
+export function kindLabel(card: PlanCard) {
+  if (card.kind === "carousel") return `System ${card.number != null ? formatCarouselNumber(card.number) : ""}`.trim();
+  if (card.kind === "post") return "Карусель";
+  return null;
+}
+
+/** Small glass pill in the corner of a cover: what it is and, for System Carousels, «не готова». */
+export function KindPill({ card, small = false }: { card: PlanCard; small?: boolean }) {
+  const label = kindLabel(card);
+  if (!label) return null;
+  return (
+    <span className={cn("frost inline-flex items-center gap-1 rounded-full font-medium text-[var(--ink)]", small ? "px-1.5 py-[1px] text-[9px]" : "px-2 py-0.5 text-[10px]")}>
+      <Layers className={small ? "h-2.5 w-2.5" : "h-3 w-3"} strokeWidth={1.8} />
+      {label}
+    </span>
+  );
 }
 
 /** 1 день, 2 дня, 5 дней */

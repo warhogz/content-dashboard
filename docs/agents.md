@@ -99,8 +99,8 @@ claude mcp add --transport http nobel https://nobel-content.vercel.app/api/agent
 | Отметка «выложен» и её дата | `set_card_published` |
 | Копия карточки | `duplicate_card` |
 | План на месяц | `get_plan` |
-| Ролики, которые можно поставить в План | `plan_candidates` |
-| Поставить ролик в План или освободить место | `set_plan_slot` |
+| Что можно поставить в План: ролики, «Карусели», System Carousels | `plan_candidates` |
+| Поставить в План (ролик, карусель или System Carousel — `carousel_id` или `c:<uuid>`) или освободить место | `set_plan_slot` |
 | Переставить ролик в Плане (с обменом местами) | `move_plan_slot` |
 | Очистить неделю Плана | `clear_plan_week` |
 | Список System Carousels (пронумерованные карусели) | `list_carousels` |

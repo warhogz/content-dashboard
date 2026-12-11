@@ -1,6 +1,6 @@
 import { monthWeeks, planDate, plannerDayOrder, plannerWeekOrder } from "@/lib/plan/dates";
 import { isReelType } from "@/lib/reels";
-import { ARCHIVE_STATUS_SLUG, type PlannedDay, type PlannedWeek, type ProjectKey } from "@/lib/types";
+import { ARCHIVE_STATUS_SLUG, type CarouselRow, type PlannedDay, type PlannedWeek, type ProjectKey } from "@/lib/types";
 
 /*
   Client-side model of the plan. Every slot of the plan is addressed by a string key
@@ -8,8 +8,22 @@ import { ARCHIVE_STATUS_SLUG, type PlannedDay, type PlannedWeek, type ProjectKey
   It mirrors plan_weeks + plan_entries one to one (role main ⇔ position 0).
 */
 
+/** What sits in a plan slot: a reel (Рилс, YouTube), a feed carousel / post («Карусели») or a System Carousel. */
+export type PlanKind = "reel" | "post" | "carousel";
+
+/** System Carousels live in their own table; in the plan their id is "c:<uuid>" so it never clashes with a card id. */
+export const CAROUSEL_ITEM_PREFIX = "c:";
+export const isCarouselItem = (id: string) => id.startsWith(CAROUSEL_ITEM_PREFIX);
+export const carouselItemId = (uuid: string) => CAROUSEL_ITEM_PREFIX + uuid;
+export const carouselUuid = (id: string) => id.slice(CAROUSEL_ITEM_PREFIX.length);
+
+export const PLAN_KIND_LABEL: Record<PlanKind, string> = { reel: "Рилс", post: "Карусель", carousel: "System Carousel" };
+
 export type PlanCard = {
   id: string;
+  kind: PlanKind;
+  /** Number of a System Carousel (016), otherwise null. */
+  number: number | null;
   title: string;
   project_key: ProjectKey;
   thumbnail_url: string | null;
@@ -27,18 +41,21 @@ export type PlanCard = {
   notes: string | null;
 };
 
+/** «не готова» — a System Carousel that is not finished yet. */
+export const NOT_READY_SLUG = "not_ready";
+
 /** In «Корзина»: archived, or the old archive status. */
 export function isTrashCard(card: PlanCard) {
   return card.is_archived || card.status_slug === ARCHIVE_STATUS_SLUG;
 }
 
 /**
- * The pool of reels for the plan picker: only reels (no old posts or carousels), not posted yet.
- * Reels from «Корзина» are there too, after the others. Newest first inside each group.
+ * The pool for the plan picker: reels, feed carousels / posts and System Carousels that are not posted yet.
+ * Reels and posts from «Корзина» are there too, after the others (archived System Carousels are not). Newest first inside each group.
  */
 export function planLibrary(cards: PlanCard[]) {
   const newestFirst = (a: PlanCard, b: PlanCard) => ((a.created_at || "") < (b.created_at || "") ? 1 : -1);
-  const usable = cards.filter((card) => !card.published_at && isReelType({ slug: card.type_slug, title: card.type_title }));
+  const usable = cards.filter((card) => !card.published_at && !(card.kind === "carousel" && card.is_archived));
   const live = usable.filter((card) => !isTrashCard(card)).sort(newestFirst);
   const trash = usable.filter(isTrashCard).sort(newestFirst);
   return [...live, ...trash].map((card) => card.id);
@@ -182,8 +199,11 @@ function text(value: unknown) {
 
 /** A row of `cards` (with joined `type` and `status`) → the small shape the plan needs. */
 export function toPlanCard(row: Record<string, unknown>): PlanCard {
+  const type = { slug: text(firstRelation(row.type)?.slug), title: text(firstRelation(row.type)?.title) };
   return {
     id: String(row.id || ""),
+    kind: isReelType(type) ? "reel" : "post",
+    number: null,
     title: text(row.title) || "Без названия",
     project_key: row.project_key === "mena" ? "mena" : "main",
     thumbnail_url: text(row.thumbnail_url),
@@ -197,6 +217,30 @@ export function toPlanCard(row: Record<string, unknown>): PlanCard {
     created_at: text(row.created_at),
     published_at: text(row.published_at),
     ref_url: text(row.ref_url),
+    notes: text(row.notes)
+  };
+}
+
+/** A System Carousel → the same shape. `statusSlug` is the slug of its carousel status. */
+export function carouselToPlanCard(row: CarouselRow, statusSlug: string | null): PlanCard {
+  const status = row.flags?.includes("trial") ? "trial" : statusSlug === "ready" || statusSlug === "published" ? statusSlug : NOT_READY_SLUG;
+  return {
+    id: carouselItemId(row.id),
+    kind: "carousel",
+    number: row.number,
+    title: row.title || "Без названия",
+    project_key: row.project_key === "mena" ? "mena" : "main",
+    thumbnail_url: text(row.cover_url) || text(row.preview_url),
+    link: text(row.dropbox_url) || "",
+    type_title: PLAN_KIND_LABEL.carousel,
+    type_slug: "system_carousel",
+    project_name: text(row.project),
+    room_zone: null,
+    status_slug: status,
+    is_archived: Boolean(row.is_archived),
+    created_at: text(row.created_at) || text(row.created_on),
+    published_at: text(row.published_at),
+    ref_url: null,
     notes: text(row.notes)
   };
 }
