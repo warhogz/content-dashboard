@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { CopyField } from "@/components/copy-field";
 import { agentKeys } from "@/lib/agent/keys";
 import { AGENT_TOOLS } from "@/lib/agent/tools";
+import { officeToken } from "@/lib/office/store";
 import { canEdit } from "@/lib/supabase/access";
 import { hasSupabase } from "@/lib/supabase/server";
 
@@ -18,6 +19,7 @@ export default async function AgentsPage() {
   const host = (await headers()).get("host") || "nobel-content.vercel.app";
   const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
   const keys = agentKeys();
+  const office = officeToken();
 
   return (
     <main className="page-shell pb-24 pt-6 sm:pt-10">
@@ -62,6 +64,19 @@ export default async function AgentsPage() {
           </section>
         ))
       )}
+
+      {office ? (
+        <section className={`${box} mt-4`}>
+          <h2 className="text-[20px] font-medium tracking-[-0.02em]">Офис Pinterest · секретная ссылка</h2>
+          <p className="mt-1 text-[14px] text-[var(--ink-soft)]">
+            Живой 3D-офис команды агентов Pinterest. Кнопки на сайте нет, страница открывается только по этой ссылке. Данные присылает компьютер команды
+            тем же ключом агента (POST /api/office/push).
+          </p>
+          <div className="mt-3">
+            <CopyField value={`${origin}/office/${office}`} secret />
+          </div>
+        </section>
+      ) : null}
 
       <section className={`${box} mt-4`}>
         <h2 className="text-[20px] font-medium tracking-[-0.02em]">Что умеет агент · {AGENT_TOOLS.length} команд</h2>
