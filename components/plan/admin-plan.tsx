@@ -1,9 +1,9 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { ArrowUp, BookOpen, CalendarDays, FileDown, Maximize2, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUp, BookOpen, CalendarDays, FileDown, Plus, Trash2, X } from "lucide-react";
 import { flushSync } from "react-dom";
-import { PlanCardView } from "@/components/plan/plan-card-view";
+import { PlanItemViewer } from "@/components/plan/plan-item-viewer";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
 import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
@@ -106,7 +106,8 @@ const Slot = memo(function Slot({
     <div className={cn("group/slot relative", main ? "w-full" : "w-10 shrink-0 sm:w-11")}>
       <button
         type="button"
-        onClick={() => api.select(slot)}
+        // A filled slot opens the card (as on the Reels page); an empty one picks the place to fill.
+        onClick={() => (card ? api.open(slot) : api.select(slot))}
         draggable={Boolean(card)}
         onDragStart={(event) => {
           event.dataTransfer.setData(PLAN_DND_TYPE, JSON.stringify({ slot: slotKey(slot) }));
@@ -123,7 +124,7 @@ const Slot = memo(function Slot({
           setOver(false);
           api.drop(slot, event.dataTransfer.getData(PLAN_DND_TYPE));
         }}
-        aria-label={card ? `${slotName(slot)}: ${card.title}` : `${slotName(slot)}: выбрать ролик`}
+        aria-label={card ? `${slotName(slot)}: ${card.title} — открыть` : `${slotName(slot)}: выбрать ролик`}
         aria-pressed={active}
         className={cn(
           "relative block w-full overflow-hidden transition-[transform,box-shadow,outline-color] duration-500 [transition-timing-function:var(--spring)] active:scale-[.96]",
@@ -168,28 +169,48 @@ const Slot = memo(function Slot({
         )}
       </button>
 
-      {/* «Раскрыть» — always visible, also on phones: tapping the cell itself picks the day, this button only shows the card. */}
+      {/* «Заменить» — always visible, also on phones: the cell itself opens the card, this button picks the place to change. */}
       {card && main ? (
         <button
           type="button"
-          onClick={() => api.open(slot)}
-          title="Раскрыть карточку"
-          aria-label={`Раскрыть: ${card.title}`}
-          className="frost group/open absolute right-2 top-2 z-[3] inline-flex h-8 items-center gap-1 overflow-hidden rounded-full pl-2 pr-2 text-[var(--ink)] transition-[transform,background,color] duration-300 [transition-timing-function:var(--spring)] hover:bg-[var(--ink)] hover:text-white active:scale-95"
+          onClick={() => api.select(slot)}
+          title="Заменить или убрать"
+          aria-label={`Заменить: ${card.title}`}
+          className={cn(
+            "frost group/swap absolute right-2 top-2 z-[3] inline-flex h-8 items-center gap-1 overflow-hidden rounded-full pl-2 pr-2 text-[var(--ink)] transition-[transform,background,color] duration-300 [transition-timing-function:var(--spring)] hover:bg-[var(--ink)] hover:text-white active:scale-95",
+            active && "bg-[var(--ink)] text-white"
+          )}
         >
-          <Maximize2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-          <span className="max-w-0 whitespace-nowrap text-[12px] font-medium opacity-0 transition-[max-width,opacity,margin] duration-500 [transition-timing-function:var(--spring)] group-hover/open:ml-0.5 group-hover/open:max-w-[80px] group-hover/open:opacity-100">
-            Раскрыть
+          <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+          <span className="max-w-0 whitespace-nowrap text-[12px] font-medium opacity-0 transition-[max-width,opacity,margin] duration-500 [transition-timing-function:var(--spring)] group-hover/swap:ml-0.5 group-hover/swap:max-w-[80px] group-hover/swap:opacity-100">
+            Заменить
           </span>
+        </button>
+      ) : null}
+
+      {/* Backups are small: on touch a little «заменить» badge; with a mouse the hover buttons below do the same. */}
+      {card && !main ? (
+        <button
+          type="button"
+          onClick={() => api.select(slot)}
+          title="Заменить или убрать"
+          aria-label={`Заменить: ${card.title}`}
+          className={cn(
+            "frost absolute -right-1.5 -top-1.5 z-[3] grid h-5 w-5 place-items-center rounded-full text-[var(--ink)] active:scale-90 lg:hidden",
+            active && "bg-[var(--ink)] text-white"
+          )}
+        >
+          <ArrowLeftRight className="h-3 w-3" strokeWidth={2.2} />
         </button>
       ) : null}
 
       {/* «Открыть в Dropbox» sits over the bottom glass plate, outside the slot button (no button inside a button). */}
       {card && main && cardLink(card) ? <DropboxButton link={cardLink(card)!} className="absolute bottom-[13px] right-[13px] z-[3]" /> : null}
 
-      {/* Mouse-only shortcuts. On touch (iPhone/iPad) tapping the slot opens the picker, which has the same «Главным» / «Убрать» buttons. */}
+      {/* Mouse-only shortcuts. On touch (iPhone/iPad) «Заменить» opens the picker, which has the same «Главным» / «Убрать» buttons. */}
       {card ? (
         <div className={cn("absolute z-[2] hidden gap-1 lg:group-hover/slot:flex", main ? "right-11 top-2.5" : "-right-1.5 -top-1.5 flex-col")}>
+          {!main ? <HoverAction small label="Заменить" onClick={() => api.select(slot)} icon={<ArrowLeftRight className="h-3 w-3" />} /> : null}
           {!main ? <HoverAction small label="Сделать главным" onClick={() => api.promote(slot)} icon={<ArrowUp className="h-3 w-3" />} /> : null}
           <HoverAction small={!main} label="Убрать" onClick={() => api.clear(slot)} icon={<X className={main ? "h-3.5 w-3.5" : "h-3 w-3"} />} />
         </div>
@@ -422,7 +443,8 @@ export function AdminPlan({
     flushSync(() => setPrintWeek(week));
     void print(`План ${ACCOUNT_LABEL[account]} — неделя ${week.replace("week_", "")}, ${weekRangeRu(month, week)}`);
   };
-  const viewCard = viewing ? cardAt(viewing) : null;
+  const viewItemId = viewing ? slots[slotKey(viewing)] || null : null;
+  const closeViewer = useCallback(() => setViewing(null), []);
   useScrollToWeek(current.month === month ? `week-${current.week}` : null);
 
   // The column on computers is in the page from the first paint; phones get the same picker in a sheet.
@@ -585,20 +607,7 @@ export function AdminPlan({
         </div>
       </PlanSheet>
 
-      <PlanCardView
-        card={viewCard}
-        place={viewing ? slotName(viewing) : null}
-        onClose={() => setViewing(null)}
-        onReplace={() => {
-          const ref = viewing;
-          setViewing(null);
-          if (ref) setActive(ref);
-        }}
-        onRemove={() => {
-          if (viewing) api.clear(viewing);
-          setViewing(null);
-        }}
-      />
+      <PlanItemViewer itemId={viewItemId} onClose={closeViewer} />
 
       {printing ? <PlanPrint ref={printRef} account={account} month={month} slots={slots} cards={cards} week={printWeek} /> : null}
     </>

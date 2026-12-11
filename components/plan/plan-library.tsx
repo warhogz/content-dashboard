@@ -149,24 +149,28 @@ export function PlanLibrary({
       ) : null}
 
       {active && activeCard ? (
-        <div key={activeCard.id} className="mx-4 mt-2 flex items-center gap-3 rounded-[22px] bg-white/75 p-2.5 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] [animation:rise_.5s_var(--spring)_both] lg:mx-5">
-          <button type="button" onClick={onOpen} disabled={!onOpen} title="Раскрыть карточку" className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] text-left transition active:scale-[.98]">
-            <PlanCover card={activeCard} eager className="aspect-[4/5] w-11 rounded-[12px]" />
+        <div key={activeCard.id} className="mx-4 mt-2 rounded-[22px] bg-white/75 p-2.5 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] [animation:rise_.5s_var(--spring)_both] lg:mx-5">
+          {/* Text on its own row, buttons under it: nothing overlaps on a narrow panel. */}
+          <button type="button" onClick={onOpen} disabled={!onOpen} title="Открыть карточку" className="flex w-full min-w-0 items-center gap-3 rounded-[14px] text-left transition hover:bg-white/70 active:scale-[.98]">
+            <PlanCover card={activeCard} eager className="aspect-[4/5] w-12 shrink-0 rounded-[12px]" />
             <span className="min-w-0 flex-1">
-              <span className="block text-[12px] text-[var(--ink-soft)]">Сейчас стоит · <span className="underline decoration-dotted underline-offset-2">раскрыть</span></span>
+              <span className="block text-[12px] text-[var(--ink-soft)]">Сейчас стоит</span>
               <span className="block truncate text-[14px] font-medium text-[var(--ink)]">{activeCard.title}</span>
               {cardMeta(activeCard) ? <span className="block truncate text-[12px] text-[var(--ink-soft)]">{cardMeta(activeCard)}</span> : null}
             </span>
+            {onOpen ? <span className="shrink-0 pr-1 text-[12px] font-medium text-[var(--ink-soft)]">Открыть ›</span> : null}
           </button>
-          {cardLink(activeCard) ? <DropboxButton link={cardLink(activeCard)!} label={false} className="h-9 shrink-0 px-[10px]" /> : null}
-          {active.pos !== 0 ? (
-            <button type="button" onClick={onPromote} className="chip h-9 shrink-0 px-3" data-active="true" title="Поменять местами с главным">
-              <ArrowUp className="h-4 w-4" /> Главным
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {cardLink(activeCard) ? <DropboxButton link={cardLink(activeCard)!} size="md" className="h-9" /> : null}
+            {active.pos !== 0 ? (
+              <button type="button" onClick={onPromote} className="chip h-9 px-3" data-active="true" title="Поменять местами с главным">
+                <ArrowUp className="h-4 w-4" /> Главным
+              </button>
+            ) : null}
+            <button type="button" onClick={onClear} className="chip h-9 bg-[rgba(18,17,19,.05)] px-3" title="Убрать из плана">
+              <X className="h-4 w-4" /> Убрать
             </button>
-          ) : null}
-          <button type="button" onClick={onClear} className="chip h-9 shrink-0 bg-[rgba(18,17,19,.05)] px-3" title="Убрать из плана">
-            <X className="h-4 w-4" /> Убрать
-          </button>
+          </div>
         </div>
       ) : null}
 

@@ -16,7 +16,7 @@ const FAINT = "#a6a2a3";
 const GREEN = "#2f7d4f";
 const AMBER = "#b8632a";
 
-export function formatName(card: PlanCard) {
+function formatName(card: PlanCard) {
   if (card.kind === "carousel") return card.number != null ? `System Carousel ${String(card.number).padStart(3, "0")}` : "System Carousel";
   if (card.kind === "post") return "Карусель";
   if (card.type_slug === "youtube") return "YouTube";
@@ -24,7 +24,7 @@ export function formatName(card: PlanCard) {
   return "Рилс";
 }
 
-export function stateName(card: PlanCard) {
+function stateName(card: PlanCard) {
   if (isTrashCard(card)) return { label: "Корзина", color: SOFT };
   if (card.status_slug === "trial") return { label: "Пробный", color: AMBER };
   if (card.status_slug === "not_ready") return { label: "Не готова", color: AMBER };
