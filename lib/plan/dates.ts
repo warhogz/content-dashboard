@@ -17,7 +17,7 @@ const monthMap: Record<string, number> = {
 };
 
 export const plannerWeekOrder: PlannedWeek[] = ["week_1", "week_2", "week_3", "week_4", "week_5"];
-export const plannerDayOrder: PlannedDay[] = ["monday", "tuesday", "wednesday", "thursday"];
+export const plannerDayOrder: PlannedDay[] = ["monday", "tuesday", "wednesday", "thursday", "friday"];
 
 export function parseMonthLabelToDate(monthLabel: string | null | undefined) {
   if (!monthLabel) return null;
@@ -48,8 +48,8 @@ const weekIndex: Record<PlannedWeek, number> = {
 };
 
 // Week N of a month starts on the N-th Monday of that month, so every
-// Monday–Thursday slot maps to a real calendar day and no two months overlap.
-// Thursday of the last week may spill into the next month (e.g. Mon 29 → Thu 2).
+// Monday–Friday slot maps to a real calendar day and no two months overlap.
+// Thursday or Friday of the last week may spill into the next month (e.g. Mon 29 → Fri 2).
 export function planWeekMonday(monthLabel: string | null | undefined, weekKey: PlannedWeek) {
   const monthStart = parseMonthLabelToDate(monthLabel);
   if (!monthStart) return null;
@@ -120,7 +120,8 @@ export const DAY_RU: Record<PlannedDay, { short: string; long: string }> = {
   monday: { short: "Пн", long: "Понедельник" },
   tuesday: { short: "Вт", long: "Вторник" },
   wednesday: { short: "Ср", long: "Среда" },
-  thursday: { short: "Чт", long: "Четверг" }
+  thursday: { short: "Чт", long: "Четверг" },
+  friday: { short: "Пт", long: "Пятница" }
 };
 
 function pad(value: number) {
@@ -188,7 +189,7 @@ export function longDateRu(date: Date) {
 /** "8–11 дек" or "29 дек – 1 янв" */
 export function weekRangeRu(monthKey: string, week: PlannedWeek) {
   const start = planDate(monthKey, week, "monday");
-  const end = planDate(monthKey, week, "thursday");
+  const end = planDate(monthKey, week, plannerDayOrder[plannerDayOrder.length - 1]);
   if (!start || !end) return "";
   if (start.getMonth() === end.getMonth()) return `${start.getDate()}–${shortDateRu(end)}`;
   return `${shortDateRu(start)} – ${shortDateRu(end)}`;

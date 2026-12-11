@@ -7,7 +7,7 @@ import { useCountUp } from "@/components/use-count-up";
 import { coverCandidates, resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import type { PlanCard } from "@/lib/plan/board";
 import { formatCarouselNumber } from "@/lib/carousels";
-import { monthNameRu, monthTitleRu } from "@/lib/plan/dates";
+import { monthNameRu, monthTitleRu, plannerDayOrder } from "@/lib/plan/dates";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
 
@@ -310,7 +310,8 @@ export type PlanStatsValue = { planned: number; total: number; backups: number; 
  */
 export function PlanStats({ stats, pattern, onFree }: { stats: PlanStatsValue; pattern: boolean[]; onFree?: () => void }) {
   const weeks: boolean[][] = [];
-  for (let index = 0; index < pattern.length; index += 4) weeks.push(pattern.slice(index, index + 4));
+  const perWeek = plannerDayOrder.length;
+  for (let index = 0; index < pattern.length; index += perWeek) weeks.push(pattern.slice(index, index + perWeek));
   const share = stats.total ? stats.planned / stats.total : 0;
   const backupShare = stats.total ? Math.min(1, stats.backups / (stats.total * 2)) : 0;
 
@@ -356,7 +357,7 @@ export function PlanStats({ stats, pattern, onFree }: { stats: PlanStatsValue; p
                   <i
                     key={day}
                     className={cn("h-2 flex-1 rounded-full", on ? "bg-white shadow-[0_0_10px_rgba(255,210,220,.85)] [animation:twinkle_2.8s_ease-in-out_infinite]" : "bg-white/[.16]")}
-                    style={on ? { animationDelay: `${((week * 4 + day) % 5) * 0.45}s` } : undefined}
+                    style={on ? { animationDelay: `${((week * perWeek + day) % 5) * 0.45}s` } : undefined}
                   />
                 ))}
               </div>
@@ -396,12 +397,12 @@ export function WinePill({ children }: { children: ReactNode }) {
   return <span className="wine inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium">{children}</span>;
 }
 
-/** Four little bars: how many of the week's days have a main reel. */
+/** One little bar per plan day: how many of the week's days have a main reel. */
 export function WeekMeter({ filled }: { filled: number }) {
   return (
-    <span className="flex items-center gap-2" title={`${filled} из 4 дней`}>
+    <span className="flex items-center gap-2" title={`${filled} из ${plannerDayOrder.length} дней`}>
       <span className="flex gap-[3px]">
-        {[0, 1, 2, 3].map((index) => (
+        {plannerDayOrder.map((_day, index) => (
           <i
             key={index}
             className={cn("h-3.5 w-[5px] rounded-full transition-colors duration-500", index < filled ? "bg-[var(--wine-2)]" : "bg-[rgba(18,17,19,.1)]")}
@@ -410,7 +411,7 @@ export function WeekMeter({ filled }: { filled: number }) {
       </span>
       <span className="text-[14px] font-medium tabular-nums text-[var(--ink)]">
         {filled}
-        <span className="text-[var(--ink-faint)]">/4</span>
+        <span className="text-[var(--ink-faint)]">/{plannerDayOrder.length}</span>
       </span>
     </span>
   );
@@ -456,7 +457,7 @@ export function WeekCard({
           {extra}
         </span>
       </div>
-      {empty ?? <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:gap-x-3.5 md:grid-cols-4">{children}</div>}
+      {empty ?? <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:gap-x-3.5 md:grid-cols-5">{children}</div>}
     </section>
   );
 }
@@ -495,13 +496,71 @@ export function DayLabel({ short, date, today }: { short: string; date: string; 
   );
 }
 
-/** Thin glass plate with the title at the bottom of a cover. */
-export function FrostTitle({ title, sub }: { title: string; sub?: string | null }) {
+/** Thin glass plate with the title at the bottom of a cover. `roomRight` leaves space for a button in its corner. */
+export function FrostTitle({ title, sub, roomRight = false }: { title: string; sub?: string | null; roomRight?: boolean }) {
   return (
-    <div className="frost absolute inset-x-1.5 bottom-1.5 rounded-[14px] px-2.5 py-2 text-left">
+    <div className={cn("frost absolute inset-x-1.5 bottom-1.5 rounded-[14px] py-2 pl-2.5 text-left", roomRight ? "pr-11" : "pr-2.5")}>
       <div className="line-clamp-2 text-[12px] font-medium leading-[1.2] tracking-[-0.01em] text-[var(--ink)] sm:text-[13px]">{title}</div>
       {sub ? <div className="mt-0.5 truncate text-[11px] text-[rgba(18,17,19,.6)]">{sub}</div> : null}
     </div>
+  );
+}
+
+/** A link the card opens: its Dropbox folder (or another link if that is what was saved). */
+export function cardLink(card: PlanCard | null | undefined) {
+  const link = card?.link?.trim() || "";
+  return /^https?:\/\//i.test(link) ? link : null;
+}
+
+export function isDropboxLink(link: string) {
+  return /(^|\.)dropbox\.com\//i.test(link.replace(/^https?:\/\//i, ""));
+}
+
+/** The Dropbox mark (five rhombi), drawn in currentColor. */
+export function DropboxGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
+      <path d="M6 1.8 0 5.7l6 3.9 6-3.9-6-3.9Zm12 0-6 3.9 6 3.9 6-3.9-6-3.9ZM0 13.5l6 3.9 6-3.9-6-3.9-6 3.9Zm18-3.9-6 3.9 6 3.9 6-3.9-6-3.9ZM6 18.7l6 3.9 6-3.9-6-3.9-6 3.9Z" />
+    </svg>
+  );
+}
+
+/**
+ * «Открыть в Dropbox»: a round Dropbox-blue button that grows into a pill with the words on hover.
+ * Always opens a new tab. `size` "sm" sits in a plan cell, "md" next to text.
+ */
+export function DropboxButton({ link, size = "sm", label = true, className }: { link: string; size?: "sm" | "md"; label?: boolean; className?: string }) {
+  const dropbox = isDropboxLink(link);
+  const text = dropbox ? "Dropbox" : "Открыть";
+  return (
+    <a
+      href={link}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      draggable={false}
+      title={dropbox ? "Открыть в Dropbox (новая вкладка)" : "Открыть ссылку (новая вкладка)"}
+      aria-label={dropbox ? "Открыть в Dropbox" : "Открыть ссылку"}
+      className={cn(
+        "group/db inline-flex items-center overflow-hidden rounded-full text-white transition-[transform,box-shadow,padding] duration-500 [transition-timing-function:var(--spring)] hover:-translate-y-0.5 active:scale-95",
+        "bg-[linear-gradient(180deg,#2f86ff,#0061fe)] shadow-[0_6px_16px_-6px_rgba(0,97,254,.75),inset_0_1px_0_rgba(255,255,255,.35)] hover:shadow-[0_10px_24px_-8px_rgba(0,97,254,.9),inset_0_1px_0_rgba(255,255,255,.35)]",
+        size === "sm" ? "h-8 pl-2 pr-2" : "h-10 pl-3 pr-3.5",
+        className
+      )}
+    >
+      {dropbox ? <DropboxGlyph className={size === "sm" ? "h-4 w-4 shrink-0" : "h-[18px] w-[18px] shrink-0"} /> : <ArrowUpRight className={size === "sm" ? "h-4 w-4 shrink-0" : "h-[18px] w-[18px] shrink-0"} />}
+      {label ? (
+        <span
+          className={cn(
+            "whitespace-nowrap font-medium transition-[max-width,opacity,margin] duration-500 [transition-timing-function:var(--spring)]",
+            size === "sm" ? "max-w-0 text-[12px] opacity-0 group-hover/db:ml-1.5 group-hover/db:max-w-[90px] group-hover/db:opacity-100" : "ml-2 max-w-[120px] text-[14px]"
+          )}
+        >
+          {text} <span aria-hidden>↗</span>
+        </span>
+      ) : null}
+    </a>
   );
 }
 

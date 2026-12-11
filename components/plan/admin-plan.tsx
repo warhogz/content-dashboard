@@ -8,8 +8,10 @@ import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
 import { PlanPrint, usePlanPrint } from "@/components/plan/plan-print";
 import {
   DayLabel,
+  DropboxButton,
   FrostTitle,
   KindPill,
+  cardLink,
   HATCH,
   MonthNav,
   PdfButton,
@@ -142,7 +144,7 @@ const Slot = memo(function Slot({
                     {card.status_slug === "not_ready" ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">не готова</span> : null}
                   </span>
                 ) : null}
-                <FrostTitle title={card.title} sub={card.project_name} />
+                <FrostTitle title={card.title} sub={card.project_name} roomRight={Boolean(cardLink(card))} />
               </>
             ) : null}
           </span>
@@ -161,6 +163,9 @@ const Slot = memo(function Slot({
           </span>
         )}
       </button>
+
+      {/* «Открыть в Dropbox» sits over the bottom glass plate, outside the slot button (no button inside a button). */}
+      {card && main && cardLink(card) ? <DropboxButton link={cardLink(card)!} className="absolute bottom-[13px] right-[13px] z-[3]" /> : null}
 
       {/* Mouse-only shortcuts. On touch (iPhone/iPad) tapping the slot opens the picker, which has the same «Главным» / «Убрать» buttons. */}
       {card ? (

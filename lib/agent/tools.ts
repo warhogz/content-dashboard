@@ -275,7 +275,7 @@ async function planPlacements(cardId: string) {
 /* ---------- Plan ---------- */
 
 const POSITION_NAME = ["main", "alt1", "alt2"];
-const DAY_BY_WEEKDAY: Record<number, PlannedDay> = { 1: "monday", 2: "tuesday", 3: "wednesday", 4: "thursday" };
+const DAY_BY_WEEKDAY: Record<number, PlannedDay> = { 1: "monday", 2: "tuesday", 3: "wednesday", 4: "thursday", 5: "friday" };
 const POSITION = { type: "string", enum: ["main", "alt1", "alt2"], description: "main — основной ролик дня, alt1/alt2 — запасные. По умолчанию main" };
 
 function slotOf(acc: ProjectKey, dateValue: string, positionValue: unknown, field = "date"): PlanSlotInput {
@@ -283,7 +283,7 @@ function slotOf(acc: ProjectKey, dateValue: string, positionValue: unknown, fiel
   const [year, month, day] = iso.split("-").map(Number);
   const weekday = new Date(year, month - 1, day).getDay();
   const dayKey = DAY_BY_WEEKDAY[weekday];
-  if (!dayKey) throw new ToolError(`${iso} — не день плана. В Плане только понедельник, вторник, среда и четверг`);
+  if (!dayKey) throw new ToolError(`${iso} — не день плана. В Плане только будни: понедельник–пятница`);
   const where = planWeekOfDate(iso);
   if (!monthWeeks(where.month).includes(where.week)) throw new ToolError(`${iso} не попадает ни в одну неделю Плана`);
   const pos = POSITION_NAME.indexOf(String(positionValue || "main"));
@@ -326,7 +326,7 @@ async function readPlanMonth(acc: ProjectKey, month: string) {
   return monthWeeks(month).map((week) => ({
     week,
     dates: weekRangeRu(month, week),
-    days: (["monday", "tuesday", "wednesday", "thursday"] as PlannedDay[]).map((day) => {
+    days: (["monday", "tuesday", "wednesday", "thursday", "friday"] as PlannedDay[]).map((day) => {
       const date = planDate(month, week, day);
       return {
         date: date ? toIsoDate(date) : null,
@@ -582,7 +582,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         carousels_count: (carousels ?? []).length,
         catalogs,
         plan_rules:
-          "План: для каждого аккаунта, по неделям месяца; дни — понедельник–четверг; в каждом дне основной (main) и два запасных (alt1, alt2). Ставить можно ролики (Рилс, YouTube), «Карусели» и System Carousels (их id в Плане — c:<uuid>, см. plan_candidates). Одно и то же — один раз в неделю.",
+          "План: для каждого аккаунта, по неделям месяца; дни — понедельник–пятница; в каждом дне основной (main) и два запасных (alt1, alt2). Ставить можно ролики (Рилс, YouTube), «Карусели» и System Carousels (их id в Плане — c:<uuid>, см. plan_candidates). Одно и то же — один раз в неделю.",
         deleting: "Удалять навсегда агент не может: ролики и посты — в корзину (set_card_state trash), карусели — в архив (update_carousel archived=true)."
       };
     }
@@ -775,7 +775,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "get_plan",
     title: "План на месяц",
-    description: "План аккаунта на месяц: недели, дни (пн–чт) с датами, основной ролик и два запасных в каждом дне.",
+    description: "План аккаунта на месяц: недели, дни (пн–пт) с датами, основной ролик и два запасных в каждом дне.",
     readOnly: true,
     inputSchema: {
       type: "object",
@@ -854,7 +854,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: "set_plan_slot",
     title: "Поставить в План",
     description:
-      "Ставит на день (пн–чт) основным (main) или запасным (alt1, alt2): ролик или «Карусель» — card_id, System Carousel — carousel_id (или card_id вида c:<uuid> из plan_candidates). Если уже стоит в этой неделе, переедет сюда. Без id — освободить место.",
+      "Ставит на день (пн–пт) основным (main) или запасным (alt1, alt2): ролик или «Карусель» — card_id, System Carousel — carousel_id (или card_id вида c:<uuid> из plan_candidates). Если уже стоит в этой неделе, переедет сюда. Без id — освободить место.",
     inputSchema: {
       type: "object",
       properties: {

@@ -2,7 +2,7 @@
 
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { ArrowUp, Search, X } from "lucide-react";
-import { KindPill, PlanCover, cardMeta } from "@/components/plan/plan-ui";
+import { DropboxButton, KindPill, PlanCover, cardLink, cardMeta } from "@/components/plan/plan-ui";
 import { isTrashCard, NOT_READY_SLUG, type PlanCard, type PlanKind, type SlotRef } from "@/lib/plan/board";
 import type { ProjectKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -153,6 +153,7 @@ export function PlanLibrary({
             <div className="truncate text-[14px] font-medium text-[var(--ink)]">{activeCard.title}</div>
             {cardMeta(activeCard) ? <div className="truncate text-[12px] text-[var(--ink-soft)]">{cardMeta(activeCard)}</div> : null}
           </div>
+          {cardLink(activeCard) ? <DropboxButton link={cardLink(activeCard)!} label={false} className="h-9 shrink-0 px-[10px]" /> : null}
           {active.pos !== 0 ? (
             <button type="button" onClick={onPromote} className="chip h-9 shrink-0 px-3" data-active="true" title="Поменять местами с главным">
               <ArrowUp className="h-4 w-4" /> Главным

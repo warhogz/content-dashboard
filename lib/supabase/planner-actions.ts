@@ -18,7 +18,7 @@ export type PlanSlotInput = { account: ProjectKey; month: string; week: PlannedW
 type Writer = NonNullable<ReturnType<typeof createSupabaseServiceClient>>;
 
 const WEEKS: PlannedWeek[] = ["week_1", "week_2", "week_3", "week_4", "week_5"];
-const DAYS: PlannedDay[] = ["monday", "tuesday", "wednesday", "thursday"];
+const DAYS: PlannedDay[] = ["monday", "tuesday", "wednesday", "thursday", "friday"];
 
 function fail(message: string): PlanActionResult {
   return { ok: false, message };
@@ -96,7 +96,9 @@ function itemOf(entry: Entry) {
 
 /** Readable message when the database has no carousel_id yet. */
 function explain(message: string) {
-  return /carousel_id/.test(message) ? "В базе ещё нет места для System Carousels в Плане: запусти supabase/add-plan-carousels.sql в Supabase (SQL Editor)" : message;
+  if (/carousel_id/.test(message)) return "В базе ещё нет места для System Carousels в Плане: запусти supabase/add-plan-carousels.sql в Supabase (SQL Editor)";
+  if (/day_key/.test(message)) return "В базе ещё нет пятницы: запусти supabase/add-plan-friday.sql в Supabase (SQL Editor)";
+  return message;
 }
 
 async function findEntry(supabase: Writer, weekId: string, slot: PlanSlotInput) {

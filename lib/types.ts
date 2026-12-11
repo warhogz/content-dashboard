@@ -4,7 +4,7 @@ export type ProjectKey = "main" | "mena";
 export type BloggerMaterialType = "script" | "video" | "none";
 export type BloggerStatusColor = "gray" | "blue" | "green" | "yellow" | "orange" | "red" | "purple";
 export type PlannedWeek = "week_1" | "week_2" | "week_3" | "week_4" | "week_5";
-export type PlannedDay = "monday" | "tuesday" | "wednesday" | "thursday";
+export type PlannedDay = "monday" | "tuesday" | "wednesday" | "thursday" | "friday";
 export type PlanEntryRole = "main" | "alternative";
 export type PlanMetadataCatalogKind = "projects" | "rooms" | "categories";
 

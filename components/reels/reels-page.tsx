@@ -411,14 +411,14 @@ export function ReelsPage({
               <span className="leading-tight">
                 <span className="block text-[15px] font-medium">Эта неделя</span>
                 <span className="block text-[12px] text-[var(--ink-soft)]">
-                  {weekPlanned} из 4 дней запланированы
+                  {weekPlanned} из {week.length} дней запланированы
                 </span>
               </span>
               <span className="icon-btn ml-auto h-9 w-9">
                 <ArrowUpRight className="arrow-turn h-4 w-4" />
               </span>
             </Link>
-            <div className="mt-[18px] grid grid-cols-4 gap-2.5">
+            <div className="mt-[18px] grid grid-cols-5 gap-2">
               {week.map((day) => (
                 <div key={day.iso} className="group/day min-w-0">
                   <div className="mb-2 flex items-center justify-between whitespace-nowrap text-[12px] text-[var(--ink-soft)]">

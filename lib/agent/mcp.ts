@@ -15,7 +15,7 @@ export const MCP_INSTRUCTIONS = [
   "Карточки ищи через list_cards / list_carousels и меняй по id. Перед массовыми изменениями покажи человеку, что собираешься сделать.",
   "System Carousels (list_carousels) — пронумерованные карусели; статус только «Не готово» или «Готово», а чего ждём — плашками (update_carousel: flags, add_flags, remove_flags; можно свой текст, например «ждём текст от Ксюши»). Блок «Карусели» внизу того же раздела — это карточки формата «Карусель или пост» (list_cards format=post).",
   "Удалять навсегда нельзя: ролики и посты — в корзину (set_card_state, state=trash), карусели — в архив (update_carousel, archived=true).",
-  "Даты — в виде ГГГГ-ММ-ДД. В Плане дни только пн–чт: основной ролик (main) и два запасных (alt1, alt2)."
+  "Даты — в виде ГГГГ-ММ-ДД. В Плане дни — пн–пт: основной ролик (main) и два запасных (alt1, alt2)."
 ].join("\n");
 
 type RpcMessage = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
