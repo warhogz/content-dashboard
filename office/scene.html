@@ -71,7 +71,7 @@ h1 span{display:block;font-weight:400;background:linear-gradient(90deg,rgba(243,
 .grab{position:absolute;left:50%;top:7px;width:44px;height:5px;border-radius:9px;background:rgba(255,255,255,.18);transform:translateX(-50%)}
 .sh-h h2{font-size:24px;font-weight:500;letter-spacing:-.035em;margin:10px 0 0;flex:1}
 .x{border:0;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.07);cursor:pointer;font-size:18px}
-.sh-tabs{display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.04);margin-top:10px}
+.sh-tabs{display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.04);margin-top:10px;max-width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.sh-tabs::-webkit-scrollbar{display:none}.sh-tabs button{flex:none}
 .sh-tabs button{border:0;background:none;padding:7px 14px;border-radius:999px;color:var(--soft);cursor:pointer;font-size:14px}
 .sh-tabs button.on{background:var(--ink);color:#111;font-weight:500}
 .sh-b{overflow:auto;padding:8px 22px 28px;flex:1;scrollbar-width:thin}
@@ -88,7 +88,10 @@ h1 span{display:block;font-weight:400;background:linear-gradient(90deg,rgba(243,
 .dot{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);white-space:nowrap}.dot i{width:7px;height:7px;border-radius:50%;background:#4a454c}
 .busy .dot,.dot.busy{color:var(--ok)}.busy .dot i,.dot.busy i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .ag p{grid-column:1/-1;margin:4px 0 0;font-size:13px;color:var(--soft)}
-.meta{grid-column:1/-1;display:flex;gap:16px;font-size:12px;color:var(--mute);margin-top:2px}.meta b{color:var(--ink);font-weight:500}
+.meta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mute);margin-top:2px;min-width:0}.meta b{color:var(--ink);font-weight:500}
+.kv{display:inline-flex;gap:6px;align-items:baseline;min-width:0}.kv>span{flex:none}.kv>b{min-width:0;overflow-wrap:anywhere}.kv.w{flex:1 1 100%}
+.ag>span:nth-child(2){min-width:0}.ag b .tag{white-space:nowrap}
+.big.sm{font-size:28px;letter-spacing:-.03em;line-height:1.1}
 ol.log{list-style:none;margin:0;padding:0}
 .log li{display:grid;grid-template-columns:52px 10px minmax(0,1fr);gap:10px;align-items:baseline;padding:11px 2px;border-bottom:1px solid var(--line);font-size:14px}
 .log time{color:var(--mute);font-variant-numeric:tabular-nums}.log i{width:8px;height:8px;border-radius:50%;display:block;transform:translateY(-1px)}
@@ -129,12 +132,13 @@ ol.log{list-style:none;margin:0;padding:0}
 .dr-b h4{margin:6px 0 4px;font-size:13px;font-weight:500;color:var(--mute)}
 .bub{position:fixed;left:0;top:0;display:flex;align-items:center;gap:8px;background:rgba(18,16,19,.78);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.09);color:var(--ink);font-size:13px;padding:8px 13px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .3s;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:2;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
 .bub i{width:7px;height:7px;border-radius:50%;flex:none}
-.bub.z{background:none;border:0;box-shadow:none;backdrop-filter:none;font:italic 500 15px Inter;color:rgba(220,225,255,.85);letter-spacing:.2em}
+.bub.z{padding-left:calc(13px + .2em);background:none;border:0;box-shadow:none;backdrop-filter:none;font:italic 500 15px Inter;color:rgba(220,225,255,.85);letter-spacing:.2em}
 .toast{position:fixed;left:50%;top:76px;transform:translate(-50%,-20px);opacity:0;transition:.4s;z-index:7;padding:10px 16px;border-radius:999px;font-size:14px;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 button:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
 @media(max-width:900px){.tabs{display:none}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.kp{min-width:0;padding:8px 12px}.kp b{font-size:22px}#kV{display:none}}
 @media(max-width:620px){.drawer{max-height:64vh}#shX{position:absolute;top:14px;right:14px}.sh-h h2{margin-top:6px}.sh-h{padding-right:64px}.brand small,#la{display:none}.title{top:72px;left:18px}.hint{display:none}.g3,.g4{grid-template-columns:1fr 1fr}.kp:nth-child(3){display:none}.more span{display:none}.more{padding:0 8px}
+#teamGrid{grid-template-columns:1fr}.bub.z{font-size:11px;letter-spacing:.12em;padding:4px 6px 4px calc(6px + .12em)}.bub{font-size:12px;padding:6px 11px}.sh-tabs button{padding:7px 11px;font-size:13px}.sh-h{padding-left:18px}.sh-b{padding-left:14px;padding-right:14px}.big{font-size:38px}.big.sm{font-size:24px}.pins{grid-template-columns:repeat(2,minmax(0,1fr))}.log li{grid-template-columns:44px 8px minmax(0,1fr);gap:8px;font-size:13px}
  .drawer{top:auto;left:0;right:0;bottom:0;width:100%;height:64vh;border-radius:var(--r) var(--r) 0 0;transform:translateY(105%)}.drawer.on{transform:none}.sheet{width:100%;height:80vh}.sh-b{padding:8px 14px 24px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -672,10 +676,10 @@ function pinArt(key,c1){if(artCache[key])return artCache[key];let s=0;for(const 
 function render(){renderDock();if(!tab)return;if(tab==='team')renderTeam();if(tab==='log')renderLog();if(tab==='board')renderBoard();if(tab==='stats')renderStats()}
 function renderDock(){const n=AG.filter(a=>ST[a.id].busy).length;$('nW').firstChild.textContent=n;$('nQ').firstChild.textContent=counts.q;$('nP').textContent=counts.p;$('nV').textContent=fmt(STATS.views);$('sub').textContent=mode==='real'?(n?`${n} из 6 сейчас в работе`:'реальная смена, ждём проект'):(n?`${n} из 6 сейчас в работе`:'6 агентов на смене')}
 function renderTeam(){const g=$('teamGrid');g.textContent='';AG.forEach(a=>{const s=ST[a.id],c=el('button','card click ag'+(s.busy?' busy':''));const av=el('span','av',a.name[0]);av.style.background=colOf(a.id);const t=el('span');const b=el('b',null,a.name);b.append(el('span','tag',a.model));t.append(b,el('small',null,a.role));const d=el('span','dot');d.append(el('i'),el('span',null,s.busy?'в работе':'свободен'));
- const m=el('div','meta');m.append(el('span',null,'Сейчас: '),el('b',null,s.txt));const m2=el('div','meta');m2.append(el('span',null,'Сделано: '),el('b',null,String(s.done)),el('span',null,'  Последнее: '),el('b',null,s.last||'—'));c.append(av,t,d,m,m2,el('p',null,a.job));c.onclick=()=>focusOn(a.id);g.append(c)})}
+ const kv=(k,v,w)=>{const x=el('span','kv'+(w?' w':''));x.append(el('span',null,k),el('b',null,v));return x};const m=el('div','meta');m.append(kv('Сейчас',s.txt,1));const m2=el('div','meta');m2.append(kv('Сделано',String(s.done)),kv('Последнее',s.last||'—'));c.append(av,t,d,m,m2,el('p',null,a.job));c.onclick=()=>focusOn(a.id);g.append(c)})}
 function renderLog(){const ol=$('logList');ol.textContent='';LOG.slice(0,60).forEach(e=>{const li=el('li');const i=el('i');i.style.background=colOf(e.id);li.append(el('time',null,e.t),i,el('span',null,e.m));ol.append(li)});
  $('logNote').textContent=mode==='demo'?'Демо-смена: проекты и события показаны для примера.':(LOG.length?'Реальная смена: события пишет команда на компьютере.':'Реальная смена: событий пока нет. Команда начнёт, когда ты пришлёшь проект.')}
-function kcard(t,v,s,w){const c=el('div','card kc'+(w?' wcard':''));c.append(el('div','t',t),el('div','big',v),el('small',null,s));return c}
+function kcard(t,v,s,w){const c=el('div','card kc'+(w?' wcard':''));c.append(el('div','t',t),el('div','big'+(String(v).length>6?' sm':''),v),el('small',null,s));return c}
 function renderBoard(){const k=$('boardKpi');k.textContent='';const next=PINS.filter(p=>p.status==='queued').sort((a,b)=>a.when<b.when?-1:1)[0];
  k.append(kcard('В очереди',String(counts.q),'пинов запланировано',1),kcard('Опубликовано',String(counts.p),mode==='demo'?'за демо-смену':'командой'),kcard('Проекты',String(counts.j),'прошли через команду'),kcard('Следующий',next?next.whenTxt:'—',next?next.board:'очередь пуста'));
  $('boardSrc').textContent=mode==='demo'?'демо-данные':'из pins_log.csv';const g=$('pins');g.textContent='';
@@ -703,8 +707,8 @@ let puffReq=0;function puffNow(){puffReq=1}
 
 /* ================= post + resize ================= */
 const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,cam));const bloom=new UnrealBloomPass(new THREE.Vector2(800,600),.3,.5,.9);composer.addPass(bloom);composer.addPass(new OutputPass());
-function size(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);composer.setSize(w,h);bloom.resolution.set(w/2,h/2);fit();if(!focus){goal.t.copy(HOME.t);goal.zoom=HOME.zoom}}
-addEventListener('resize',size);size();rig.t.copy(HOME.t);goal.t.copy(HOME.t);
+function size(){const V=$('view'),w=V.clientWidth||innerWidth,h=V.clientHeight||innerHeight;renderer.setSize(w,h,false);composer.setSize(w,h);bloom.resolution.set(w/2,h/2);fit();if(!focus){goal.t.copy(HOME.t);goal.zoom=HOME.zoom}}
+addEventListener('resize',size);if(window.visualViewport)visualViewport.addEventListener('resize',size);if(window.ResizeObserver)new ResizeObserver(size).observe($('view'));size();rig.t.copy(HOME.t);goal.t.copy(HOME.t);
 
 /* ================= loop ================= */
 const hv=new THREE.Vector3(),S0=new THREE.Vector3(2.4,.16,2.2),T0=new THREE.Vector3(PX,3.3,Z0+.26);let last=performance.now(),scrT=0,frame=0,puffT=0;
@@ -725,7 +729,7 @@ function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1
  lampL.forEach(([L,i],j)=>L.intensity=i*(1+Math.sin(t*6+j)*.012));bulbs.forEach((b,i)=>b.material.emissiveIntensity=2.2+Math.sin(t*1.4+i*1.7)*.6);xmasBulbs.forEach((b,i)=>b.material.emissiveIntensity=2+Math.max(0,Math.sin(t*2+i*.9))*2.5);
  if(flight){const q=Math.min(1,(now-flight.t0)/flight.ms),e=q<.5?2*q*q:1-((-2*q+2)**2)/2;card.position.lerpVectors(flight.fr,flight.to,e);card.position.y+=Math.sin(Math.PI*e)*1.0;card.lookAt(cam.position);card.rotateZ(Math.sin(Math.PI*e)*.3);if(q>=1){const r=flight.r;flight=null;r()}}
  if(shot){const q=Math.min(1,(now-shot.t0)/1500);if(q<.65){const u=q/.65;ball.position.lerpVectors(S0,T0,u);ball.position.y+=Math.sin(Math.PI*u)*2.2}else{const u=(q-.65)/.35;ball.position.set(T0.x+u*.4,Math.max(.16,3.3-u*u*3.4),T0.z+u*1.2)}ball.rotation.x+=dt*8;if(q>=1){shot=null;ball.position.copy(S0);log('Шеф: трёхочковый. Чисто.','chef');say('chef','Чисто.',1800)}}
- for(const id in bubs){A[id].hd.getWorldPosition(hv);hv.y+=id==='dog'?.32:.42;hv.project(cam);bubs[id].style.visibility='visible';bubs[id].style.transform=`translate(${(hv.x*.5+.5)*innerWidth}px,${(-hv.y*.5+.5)*innerHeight}px) translate(-50%,-100%)`}
+ const VR=renderer.domElement.getBoundingClientRect();for(const id in bubs){A[id].hd.getWorldPosition(hv);hv.y+=id==='dog'?.32:.42;hv.project(cam);bubs[id].style.visibility='visible';bubs[id].style.transform=`translate(${VR.left+(hv.x*.5+.5)*VR.width}px,${VR.top+(-hv.y*.5+.5)*VR.height}px) translate(-50%,-100%)`}
  frame++;if(!(tab&&frame%3))composer.render();if(frame===2){const l=$('load');if(l)l.remove()}requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 
