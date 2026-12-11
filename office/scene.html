@@ -69,7 +69,8 @@ h1 span{display:block;font-weight:400;background:linear-gradient(90deg,rgba(243,
 .sheet.on{transform:translate3d(-50%,0,0)}
 .sh-h{display:flex;align-items:center;gap:10px;padding:10px 14px 10px 22px;flex-wrap:wrap}
 .grab{position:absolute;left:50%;top:7px;width:44px;height:5px;border-radius:9px;background:rgba(255,255,255,.18);transform:translateX(-50%)}
-.sh-h h2{font-size:24px;font-weight:500;letter-spacing:-.035em;margin:10px 0 0;flex:1}
+.sh-h h2{font-size:24px;font-weight:500;letter-spacing:-.035em;margin:10px 0 0;flex:1 1 calc(100% - 64px);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-h #shX{order:2}.sh-h .sh-tabs{order:3}
 .x{border:0;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.07);cursor:pointer;font-size:18px}
 .sh-tabs{display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.04);margin-top:10px;max-width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.sh-tabs::-webkit-scrollbar{display:none}.sh-tabs button{flex:none}
 .sh-tabs button{border:0;background:none;padding:7px 14px;border-radius:999px;color:var(--soft);cursor:pointer;font-size:14px}
@@ -91,6 +92,8 @@ h1 span{display:block;font-weight:400;background:linear-gradient(90deg,rgba(243,
 .meta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mute);margin-top:2px;min-width:0}.meta b{color:var(--ink);font-weight:500}
 .kv{display:inline-flex;gap:6px;align-items:baseline;min-width:0}.kv>span{flex:none}.kv>b{min-width:0;overflow-wrap:anywhere}.kv.w{flex:1 1 100%}
 .ag>span:nth-child(2){min-width:0}.ag b .tag{white-space:nowrap}
+.goalc{grid-column:span 2}.ms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.ms .big{font-size:30px}.ms small{display:block;color:var(--mute);font-size:12px;line-height:1.35}
+.sub{flex-wrap:wrap;row-gap:4px}.sub h3{min-width:0}
 .big.sm{font-size:28px;letter-spacing:-.03em;line-height:1.1}
 ol.log{list-style:none;margin:0;padding:0}
 .log li{display:grid;grid-template-columns:52px 10px minmax(0,1fr);gap:10px;align-items:baseline;padding:11px 2px;border-bottom:1px solid var(--line);font-size:14px}
@@ -98,7 +101,7 @@ ol.log{list-style:none;margin:0;padding:0}
 .empty{color:var(--mute);font-size:14px;padding:18px 2px}
 .pin{border-radius:20px;overflow:hidden;background:rgba(255,255,255,.035);border:1px solid var(--line)}
 .pins{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.pin .ph{aspect-ratio:2/3;position:relative;background-size:cover}
+.pin .ph{aspect-ratio:2/3;position:relative;background-size:cover;background-position:center;background-color:rgba(255,255,255,.04)}.pin .ph.noimg em{position:absolute;inset:auto 10px 12px;font-style:normal;font-size:12px;color:var(--mute)}
 .pin .ph span{position:absolute;left:10px;top:10px;font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);color:#fff}
 .pin .ph span.ok{background:rgba(48,120,72,.75)}
 .pin div.t{padding:10px 12px 12px;font-size:13px}.pin div.t b{display:block;font-weight:500;line-height:1.3}.pin div.t small{color:var(--mute);font-size:12px}
@@ -138,8 +141,9 @@ ol.log{list-style:none;margin:0;padding:0}
 button:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
 @media(max-width:900px){.tabs{display:none}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.kp{min-width:0;padding:8px 12px}.kp b{font-size:22px}#kV{display:none}}
 @media(max-width:620px){.drawer{max-height:64vh}#shX{position:absolute;top:14px;right:14px}.sh-h h2{margin-top:6px}.sh-h{padding-right:64px}.brand small,#la{display:none}.title{top:72px;left:18px}.hint{display:none}.g3,.g4{grid-template-columns:1fr 1fr}.kp:nth-child(3){display:none}.more span{display:none}.more{padding:0 8px}
-#teamGrid{grid-template-columns:1fr}.bub.z{font-size:11px;letter-spacing:.12em;padding:4px 6px 4px calc(6px + .12em)}.bub{font-size:12px;padding:6px 11px}.sh-tabs button{padding:7px 11px;font-size:13px}.sh-h{padding-left:18px}.sh-b{padding-left:14px;padding-right:14px}.big{font-size:38px}.big.sm{font-size:24px}.pins{grid-template-columns:repeat(2,minmax(0,1fr))}.log li{grid-template-columns:44px 8px minmax(0,1fr);gap:8px;font-size:13px}
+.sh-h h2{flex-basis:100%}.best{grid-template-columns:24px minmax(0,1fr);row-gap:2px}.best>span:last-child{grid-column:2;font-size:13px}.goalrow,.g3,.g4.statk{grid-template-columns:1fr}.goalc{grid-column:auto}.ms{grid-template-columns:repeat(2,minmax(0,1fr))}.ms .big{font-size:28px}.sub small{flex-basis:100%}#teamGrid{grid-template-columns:1fr}.bub.z{font-size:11px;letter-spacing:.12em;padding:4px 6px 4px calc(6px + .12em)}.bub{font-size:12px;padding:6px 11px}.sh-tabs button{padding:7px 11px;font-size:13px}.sh-h{padding-left:18px}.sh-b{padding-left:14px;padding-right:14px}.big{font-size:38px}.big.sm{font-size:24px}.pins{grid-template-columns:repeat(2,minmax(0,1fr))}.log li{grid-template-columns:44px 8px minmax(0,1fr);gap:8px;font-size:13px}
  .drawer{top:auto;left:0;right:0;bottom:0;width:100%;height:64vh;border-radius:var(--r) var(--r) 0 0;transform:translateY(105%)}.drawer.on{transform:none}.sheet{width:100%;height:80vh}.sh-b{padding:8px 14px 24px}}
+@media(max-width:400px){.sh-tabs{gap:0}.sh-tabs button{padding:7px 9px;font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -168,7 +172,7 @@ button:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
   <div class="pane" id="p-team"><div class="grid g3" id="teamGrid"></div></div>
   <div class="pane" id="p-log"><ol class="log" id="logList"></ol><p class="empty" id="logNote"></p></div>
   <div class="pane" id="p-board"><div class="grid g4" id="boardKpi"></div><div class="sub"><h3>Опубликовано и в очереди</h3><small id="boardSrc"></small></div><div class="grid pins" id="pins"></div><div class="sub"><h3>Лучшее на аккаунте</h3><small>по статистике Pinterest</small></div><div id="bestList"></div></div>
-  <div class="pane" id="p-stats"><div class="grid g4" id="statKpi"></div><div class="grid g3" style="margin-top:12px"><div class="card" style="grid-column:span 2"><div class="sub" style="margin-top:0"><h3>Путь к 1 млн просмотров</h3><small id="goalTxt"></small></div><div class="bar"><i id="goalBar"></i></div><div id="hist" style="margin-top:16px"></div></div><div class="card"><div class="sub" style="margin-top:0"><h3>Что делаем дальше</h3></div><ol class="tips" id="tips"></ol></div></div><div class="sub"><h3>Лучшие форматы</h3><small id="statSrc"></small></div><div id="bestList2"></div></div>
+  <div class="pane" id="p-stats"><div class="grid g4" id="statKpi"></div><div class="grid g3 goalrow" style="margin-top:12px"><div class="card goalc"><div class="sub" style="margin-top:0"><h3>Путь к 1 млн просмотров</h3><small id="goalTxt"></small></div><div class="bar"><i id="goalBar"></i></div><div id="hist" style="margin-top:16px"></div></div><div class="card"><div class="sub" style="margin-top:0"><h3>Что делаем дальше</h3></div><ol class="tips" id="tips"></ol></div></div><div class="sub"><h3>Лучшие форматы</h3><small id="statSrc"></small></div><div id="bestList2"></div></div>
  </div>
 </section>
 <aside class="drawer glass" id="drawer" aria-label="Карточка"><button class="x dr-x" id="drX" aria-label="Закрыть">×</button><div class="dr-b" id="drB"></div></aside>
@@ -628,7 +632,7 @@ function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clear
 /* ================= sheet + drawer ================= */
 const sheet=$('sheet'),veil=$('veil'),dock=$('dock'),drawer=$('drawer');let tab=null;
 const TT={team:'Команда',log:'Журнал смены',board:'Доска',stats:'Аналитика'};
-function openSheet(t){if(t==='office'){closeSheet();unfocus();return}if(focus){focus=null;camTo(HOME)}closeDrawer(true);document.body.classList.add('ui-busy');tab=t;sheet.classList.add('on');veil.classList.add('on');dock.classList.add('away');$('shT').textContent=TT[t];
+function openSheet(t){if(t==='office'){closeSheet();unfocus();return}if(focus){focus=null;camTo(HOME)}closeDrawer(true);document.body.classList.add('ui-busy');if(tab!==t){const sb=sheet.querySelector('.sh-b');if(sb)sb.scrollTop=0}tab=t;sheet.classList.add('on');veil.classList.add('on');dock.classList.add('away');$('shT').textContent=TT[t];
  document.querySelectorAll('#shTabs button,#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));render()}
 function closeSheet(){tab=null;if(!focus)document.body.classList.remove('ui-busy');sheet.classList.remove('on');veil.classList.remove('on');dock.classList.remove('away');document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==='office'))}
 document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>openSheet(b.dataset.t)));
@@ -684,13 +688,13 @@ function renderBoard(){const k=$('boardKpi');k.textContent='';const next=PINS.fi
  k.append(kcard('В очереди',String(counts.q),'пинов запланировано',1),kcard('Опубликовано',String(counts.p),mode==='demo'?'за демо-смену':'командой'),kcard('Проекты',String(counts.j),'прошли через команду'),kcard('Следующий',next?next.whenTxt:'—',next?next.board:'очередь пуста'));
  $('boardSrc').textContent=mode==='demo'?'демо-данные':'из pins_log.csv';const g=$('pins');g.textContent='';
  if(!PINS.length&&!(mode==='real'&&DRAFTS.length)){g.append(el('p','empty',mode==='demo'?'Первые пины появятся через минуту.':'Пока пусто. Пины появятся здесь, когда команда поставит первый проект в очередь.'))}
- [...(mode==='real'?DRAFTS:[]),...PINS].slice(0,30).forEach(p=>{const c=el('div','pin'),ph=el('div','ph');ph.style.backgroundImage=`url(${pinArt(p.title+p.when,p.c)})`;ph.append(el('span',p.status==='pub'?'ok':'',p.status==='queued'?'в очереди':p.status==='draft'?'черновик':'опубликован'));const t=el('div','t');t.append(el('b',null,p.title),el('small',null,`${p.board} · ${p.whenTxt}`));c.append(ph,t);g.append(c)});
+ [...(mode==='real'?DRAFTS:[]),...PINS].slice(0,30).forEach(p=>{const c=el('div','pin'),ph=el('div','ph');if(mode==='demo')ph.style.backgroundImage=`url(${pinArt(p.title+p.when,p.c)})`;else{const u=thumbURL(p.file);if(u)ph.style.backgroundImage=`url("${u}")`;else{ph.classList.add('noimg');ph.append(el('em',null,'превью ещё не пришло'))}}ph.append(el('span',p.status==='pub'?'ok':'',p.status==='queued'?'в очереди':p.status==='draft'?'черновик':'опубликован'));const t=el('div','t');t.append(el('b',null,p.title),el('small',null,`${p.board} · ${p.whenTxt}`));c.append(ph,t);g.append(c)});
  bestList($('bestList'))}
 function bestList(box){box.textContent='';STATS.best.forEach(([n,d],i)=>{const r=el('div','best');r.append(el('span',null,String(i+1)),el('b',null,n),el('span',null,d));box.append(r)})}
 function renderStats(){const k=$('statKpi');k.textContent='';const ch=STATS.imprCh;
  k.append(kcard('Просмотры в месяц',fmt(STATS.views),'цель 1M',1),kcard('Показы за 30 дней',fmt(STATS.impr),(ch>0?'+':'')+ch+'% к прошлому периоду'),kcard('Переходы на сайт',String(STATS.clicks),'за 30 дней'),kcard('Подписчики',fmt(STATS.followers),`${fmt(STATS.pins)} пинов · ${STATS.boards} досок`));
  const pct=Math.min(100,STATS.views/STATS.goal*100);$('goalBar').style.width=pct.toFixed(1)+'%';$('goalTxt').textContent=`${pct.toFixed(1)}% · осталось ${fmt(STATS.goal-STATS.views)}`;
- const h=$('hist');h.textContent='';if(STATS.history.length<2){const ms=el('div');ms.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:8px';[[STATS.views,'сейчас'],[250000,'ближайшая цель'],[500000,'половина пути'],[1000000,'цель']].forEach(([v,l],i)=>{const d=el('div','card');d.style.padding='12px 14px';if(i===0)d.style.borderColor='rgba(200,110,135,.5)';d.append(el('div','big',fmt(v)),el('small',null,l));d.lastChild.style.color='var(--mute)';d.firstChild.style.fontSize='30px';ms.append(d)});h.append(ms,el('p','empty','Пока одна точка, '+STATS.history[0].d+'. График появится после первой недельной выгрузки аналитика.'))}else{const mx=Math.max(...STATS.history.map(x=>x.v));const w=el('div');w.style.cssText='display:flex;align-items:end;gap:6px;height:120px';STATS.history.slice(-16).forEach(x=>{const b=el('div');b.title=x.d+': '+fmt(x.v);b.style.cssText=`flex:1;height:${Math.max(4,x.v/mx*100)}%;border-radius:8px;background:linear-gradient(#c86e87,#6e2639)`;w.append(b)});h.append(w)}
+ const h=$('hist');h.textContent='';if(STATS.history.length<2){const ms=el('div','ms');[[STATS.views,'сейчас'],[250000,'ближайшая цель'],[500000,'половина пути'],[1000000,'цель']].forEach(([v,l],i)=>{const d=el('div','card');d.style.padding='12px 14px';if(i===0)d.style.borderColor='rgba(200,110,135,.5)';d.append(el('div','big',fmt(v)),el('small',null,l));ms.append(d)});h.append(ms,el('p','empty','Пока одна точка, '+STATS.history[0].d+'. График появится после первой недельной выгрузки аналитика.'))}else{const mx=Math.max(...STATS.history.map(x=>x.v));const w=el('div');w.style.cssText='display:flex;align-items:end;gap:6px;height:120px';STATS.history.slice(-16).forEach(x=>{const b=el('div');b.title=x.d+': '+fmt(x.v);b.style.cssText=`flex:1;height:${Math.max(4,x.v/mx*100)}%;border-radius:8px;background:linear-gradient(#c86e87,#6e2639)`;w.append(b)});h.append(w)}
  const tp=$('tips');tp.textContent='';STATS.tips.forEach(t=>tp.append(el('li',null,t)));$('statSrc').textContent='Pinterest Analytics, данные на '+STATS.updated;bestList($('bestList2'))}
 
 /* ================= status, log, bubbles ================= */
@@ -753,22 +757,23 @@ async function shift(my){let i=0;const alive=()=>mode==='demo'&&my===gen;while(a
  if(!alive())break;const r=pick(Object.keys(IDLE));say(r,pick(IDLE[r]),2400);await wait(2600)}}
 
 /* ================= real shift ================= */
-const SITE=window.OFFICE_SITE||null;let SITE_DATA=null;
+const SITE=window.OFFICE_SITE||null;let SITE_DATA=null,SITE_THUMBS=new Set(),SITE_V='';
 const LOCAL=!SITE&&(location.protocol==='file:'||location.hostname==='localhost'||location.hostname==='127.0.0.1');
 let filesP=null,pollT=null;const getFiles=()=>filesP||(filesP=(window.claude&&window.claude.use)?window.claude.use('files').catch(()=>null):Promise.resolve(null));
+function thumbURL(f){if(!SITE||!f||!SITE_THUMBS.has(f))return'';return SITE.api.replace('/api/office/state','/api/office/thumb')+'&f='+encodeURIComponent(f)+'&v='+encodeURIComponent(SITE_V)}
 async function readText(p){if(SITE){const v=SITE_DATA&&SITE_DATA[p];if(typeof v!=='string'||!v)throw 0;return v}if(LOCAL){for(const u of['../'+p,'../'+p.replace('pinterest-team/','')]){try{const r=await fetch(u+'?'+Date.now());if(r.ok)return r.text()}catch(e){}}throw 0}const f=await getFiles();if(!f)throw 0;let r;try{r=await f.read(p)}catch(e){r=await f.read('/'+p)}const b=r.bytes;
  if(typeof b==='string'){try{return new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0)))}catch(e){return b}}return new TextDecoder().decode(b instanceof ArrayBuffer?new Uint8Array(b):b)}
 function csv(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'&&t[i+1]==='"'){f+='"';i++}else if(c==='"')q=false;else f+=c}else if(c==='"')q=true;else if(c===',')(row.push(f),f='');else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>x))}
 const warm=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;const c=[0xc9a27a,0x7f6a58,0xe7d6bf,0xd4b48c,0xa58a6c,0x6d5a4a][h%6];return[hex(c),shade(c,.55)]};
 function applyStatus(st){if(!st||!st.agents)return;for(const id in st.agents){if(!ST[id])continue;const a=st.agents[id]||{},busy=a.state==='work';status(id,String(a.text||(busy?'работает':'ждёт')),busy);if(a.say&&a.say!==ST[id].said){ST[id].said=a.say;say(id,String(a.say),5000)}}
  if(st.queue!=null)counts.q=+st.queue||0;if(st.published!=null)counts.p=+st.published||0;if(st.projects!=null)counts.j=+st.projects||0;
- DRAFTS=Array.isArray(st.drafts)?st.drafts.slice(0,24).map(d=>{const[c,c2]=warm(String(d.title||d.file||''));return{title:String(d.title||d.file||'Черновик'),board:String(d.layout||d.board||'тест'),status:'draft',when:'',whenTxt:'черновик',c,c2}}):[];
+ DRAFTS=Array.isArray(st.drafts)?st.drafts.slice(0,24).map(d=>{const[c,c2]=warm(String(d.title||d.file||''));const LY={single:'один кадр',pair:'пара',carousel:'карусель',duo:'пара',hero:'один кадр'};return{file:String(d.file||''),title:String(d.title||d.file||'Черновик'),board:String(d.board||LY[d.layout]||d.layout||'тест'),status:'draft',when:'',whenTxt:'черновик',c,c2}}):[];
  if(Array.isArray(st.log)){LOG=st.log.slice(-120).reverse().map(e=>({t:String(e.t||''),m:String(e.m||''),id:ST[e.id]?String(e.id):'chef'}));AG.forEach(a=>{ST[a.id].done=LOG.filter(e=>e.id===a.id).length;const l=LOG.find(e=>e.id===a.id);ST[a.id].last=l?l.t:''})}render()}
-async function loadReal(){let got=false;if(SITE){try{const r=await fetch(SITE.api,{cache:'no-store'});if(r.ok)SITE_DATA=(await r.json()).files||{}}catch(e){}}if(location.protocol==='file:')await new Promise(r=>{const s=document.createElement('script');s.src='status.js?'+Date.now();s.onload=s.onerror=()=>{s.remove();r()};document.body.append(s)});
+async function loadReal(){let got=false;if(SITE){try{const r=await fetch(SITE.api,{cache:'no-store'});if(r.ok){const j=await r.json();SITE_DATA=j.files||{};SITE_THUMBS=new Set(j.thumbs||[]);SITE_V=j.thumbs_updated||j.updated_at||''}}catch(e){}}if(location.protocol==='file:')await new Promise(r=>{const s=document.createElement('script');s.src='status.js?'+Date.now();s.onload=s.onerror=()=>{s.remove();r()};document.body.append(s)});
  try{applyStatus(JSON.parse(await readText('office/status.json')));got=true}catch(e){if(LOCAL&&window.OFFICE_STATUS){applyStatus(window.OFFICE_STATUS);got=true}}
  try{const s=JSON.parse(await readText('office/stats.json'));STATS={...SNAP,...s};got=true}catch(e){}
  try{const rows=csv(await readText('pinterest-team/data/pins_log.csv')),hd=rows.shift()||[],ix=n=>hd.indexOf(n);got=true;
-  PINS=rows.map(r=>{const at=r[ix('publish_at')]||r[ix('date_published')]||'',[c,c2]=warm(r[ix('title')]||'');const pubd=(r[ix('status')]||'').toLowerCase().startsWith('pub');return{title:r[ix('title')]||r[ix('file')]||'Пин',board:r[ix('board')]||'',status:pubd?'pub':'queued',when:at,whenTxt:(()=>{const d=new Date(at.replace(' ','T'));return isNaN(d)?(at||'—'):d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+hhmm(d)})(),c,c2}}).reverse();
+  PINS=rows.map(r=>{const at=r[ix('publish_at')]||r[ix('date_published')]||'',[c,c2]=warm(r[ix('title')]||'');const pubd=(r[ix('status')]||'').toLowerCase().startsWith('pub');return{file:r[ix('file')]||'',title:r[ix('title')]||r[ix('file')]||'Пин',board:r[ix('board')]||'',status:pubd?'pub':'queued',when:at,whenTxt:(()=>{const d=new Date(at.replace(' ','T'));return isNaN(d)?(at||'—'):d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+hhmm(d)})(),c,c2}}).reverse();
   counts.q=PINS.filter(p=>p.status==='queued').length;counts.p=PINS.filter(p=>p.status==='pub').length}catch(e){}
  render();return got}
 async function setMode(m,quiet){mode=m;try{localStorage.setItem('office-mode',m)}catch(e){}document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));gen++;clearInterval(pollT);
