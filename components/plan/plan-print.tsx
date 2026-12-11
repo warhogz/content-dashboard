@@ -16,7 +16,7 @@ const FAINT = "#a6a2a3";
 const GREEN = "#2f7d4f";
 const AMBER = "#b8632a";
 
-function formatName(card: PlanCard) {
+export function formatName(card: PlanCard) {
   if (card.kind === "carousel") return card.number != null ? `System Carousel ${String(card.number).padStart(3, "0")}` : "System Carousel";
   if (card.kind === "post") return "Карусель";
   if (card.type_slug === "youtube") return "YouTube";
@@ -24,7 +24,7 @@ function formatName(card: PlanCard) {
   return "Рилс";
 }
 
-function stateName(card: PlanCard) {
+export function stateName(card: PlanCard) {
   if (isTrashCard(card)) return { label: "Корзина", color: SOFT };
   if (card.status_slug === "trial") return { label: "Пробный", color: AMBER };
   if (card.status_slug === "not_ready") return { label: "Не готова", color: AMBER };
@@ -33,13 +33,14 @@ function stateName(card: PlanCard) {
 
 /**
  * The plan as a PDF (A4 landscape): every week is its own block with a big heading,
- * Monday–Thursday side by side. Each reel has buttons that open its Dropbox folder and REF
+ * Monday–Friday side by side. Each reel has buttons that open its Dropbox folder and REF
  * (links stay clickable in the saved PDF). Shown only when printing.
  */
-export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month: string; slots: PlanSlots; cards: Record<string, PlanCard> }>(
-  function PlanPrint({ account, month, slots, cards }, ref) {
-    const weeks = visibleWeeks(slots, account, month);
-    const stats = monthStats(slots, account, month);
+export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month: string; slots: PlanSlots; cards: Record<string, PlanCard>; week?: PlannedWeek | null }>(
+  function PlanPrint({ account, month, slots, cards, week: onlyWeek = null }, ref) {
+    // The whole month, or one week («PDF недели»).
+    const weeks = onlyWeek ? [onlyWeek] : visibleWeeks(slots, account, month);
+    const stats = onlyWeek ? weekStats(slots, account, month, onlyWeek) : monthStats(slots, account, month);
 
     return (
       <div
@@ -51,7 +52,10 @@ export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month
           <div>
             <div style={{ fontSize: "7.5pt", fontWeight: 600, letterSpacing: ".24em", color: WINE }}>NOBÉL · {ACCOUNT_LABEL[account]}</div>
             <div style={{ fontSize: "24pt", fontWeight: 500, letterSpacing: "-0.04em", lineHeight: 1, marginTop: "2mm" }}>
-              План публикаций <span style={{ color: FAINT, fontWeight: 400 }}>{monthTitleRu(month).toLowerCase()}</span>
+              План публикаций{" "}
+              <span style={{ color: FAINT, fontWeight: 400 }}>
+                {onlyWeek ? `неделя ${onlyWeek.replace("week_", "")} · ${weekRangeRu(month, onlyWeek)}` : monthTitleRu(month).toLowerCase()}
+              </span>
             </div>
           </div>
           <div style={{ display: "flex", gap: "2mm" }}>
@@ -73,6 +77,18 @@ export const PlanPrint = forwardRef<HTMLDivElement, { account: ProjectKey; month
     );
   }
 );
+
+function weekStats(slots: PlanSlots, account: ProjectKey, month: string, week: PlannedWeek) {
+  let planned = 0;
+  let backups = 0;
+  for (const day of plannerDayOrder) {
+    if (slots[slotKey({ account, month, week, day, pos: 0 })]) planned += 1;
+    if (slots[slotKey({ account, month, week, day, pos: 1 })]) backups += 1;
+    if (slots[slotKey({ account, month, week, day, pos: 2 })]) backups += 1;
+  }
+  const total = plannerDayOrder.length;
+  return { planned, total, backups, empty: total - planned };
+}
 
 function WeekBlock({
   account,
@@ -282,11 +298,12 @@ export function usePlanPrint(documentTitle: string) {
     };
   }, []);
 
-  const print = useCallback(async () => {
+  /** `title` overrides the file name (e.g. for one week). */
+  const print = useCallback(async (title?: string) => {
     flushSync(() => setPrinting(true));
     await waitForImages(ref.current);
     const previousTitle = document.title;
-    document.title = documentTitle;
+    document.title = title || documentTitle;
     window.print();
     document.title = previousTitle;
   }, [documentTitle]);

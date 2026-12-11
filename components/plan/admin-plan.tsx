@@ -1,7 +1,9 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { ArrowUp, BookOpen, CalendarDays, Plus, Trash2, X } from "lucide-react";
+import { ArrowUp, BookOpen, CalendarDays, FileDown, Maximize2, Plus, Trash2, X } from "lucide-react";
+import { flushSync } from "react-dom";
+import { PlanCardView } from "@/components/plan/plan-card-view";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
 import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
@@ -49,6 +51,8 @@ import { cn } from "@/lib/utils";
 
 type BoardApi = {
   select: (ref: SlotRef) => void;
+  /** «Раскрыть»: look at what stands in the slot, without changing the plan. */
+  open: (ref: SlotRef) => void;
   drop: (ref: SlotRef, payload: string) => void;
   clear: (ref: SlotRef) => void;
   promote: (ref: SlotRef) => void;
@@ -164,12 +168,28 @@ const Slot = memo(function Slot({
         )}
       </button>
 
+      {/* «Раскрыть» — always visible, also on phones: tapping the cell itself picks the day, this button only shows the card. */}
+      {card && main ? (
+        <button
+          type="button"
+          onClick={() => api.open(slot)}
+          title="Раскрыть карточку"
+          aria-label={`Раскрыть: ${card.title}`}
+          className="frost group/open absolute right-2 top-2 z-[3] inline-flex h-8 items-center gap-1 overflow-hidden rounded-full pl-2 pr-2 text-[var(--ink)] transition-[transform,background,color] duration-300 [transition-timing-function:var(--spring)] hover:bg-[var(--ink)] hover:text-white active:scale-95"
+        >
+          <Maximize2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+          <span className="max-w-0 whitespace-nowrap text-[12px] font-medium opacity-0 transition-[max-width,opacity,margin] duration-500 [transition-timing-function:var(--spring)] group-hover/open:ml-0.5 group-hover/open:max-w-[80px] group-hover/open:opacity-100">
+            Раскрыть
+          </span>
+        </button>
+      ) : null}
+
       {/* «Открыть в Dropbox» sits over the bottom glass plate, outside the slot button (no button inside a button). */}
       {card && main && cardLink(card) ? <DropboxButton link={cardLink(card)!} className="absolute bottom-[13px] right-[13px] z-[3]" /> : null}
 
       {/* Mouse-only shortcuts. On touch (iPhone/iPad) tapping the slot opens the picker, which has the same «Главным» / «Убрать» buttons. */}
       {card ? (
-        <div className={cn("absolute z-[2] hidden gap-1 lg:group-hover/slot:flex", main ? "right-2 top-2" : "-right-1.5 -top-1.5 flex-col")}>
+        <div className={cn("absolute z-[2] hidden gap-1 lg:group-hover/slot:flex", main ? "right-11 top-2.5" : "-right-1.5 -top-1.5 flex-col")}>
           {!main ? <HoverAction small label="Сделать главным" onClick={() => api.promote(slot)} icon={<ArrowUp className="h-3 w-3" />} /> : null}
           <HoverAction small={!main} label="Убрать" onClick={() => api.clear(slot)} icon={<X className={main ? "h-3.5 w-3.5" : "h-3 w-3"} />} />
         </div>
@@ -303,6 +323,7 @@ export function AdminPlan({
   const { slots } = editor;
   const cards = snapshot.cards;
   const [active, setActive] = useState<SlotRef | null>(null);
+  const [viewing, setViewing] = useState<SlotRef | null>(null);
   const [lastActive, setLastActive] = useState<SlotRef | null>(null);
   const [catalogsOpen, setCatalogsOpen] = useState(false);
 
@@ -357,6 +378,7 @@ export function AdminPlan({
   const api = useMemo<BoardApi>(
     () => ({
       select: (ref) => setActive((value) => (!live.current.desktop && value && sameRef(value, ref) ? null : ref)),
+      open: (ref) => setViewing(ref),
       clear: (ref) => editor.set(ref, null, "Убрали из плана"),
       promote: (ref) => {
         editor.move(ref, { ...ref, pos: 0 }, "Теперь это главный ролик");
@@ -390,6 +412,17 @@ export function AdminPlan({
   // The phone sheet keeps its last title while it slides away.
   const sheetRef = active ?? lastActive;
   const { ref: printRef, printing, print } = usePlanPrint(`План ${ACCOUNT_LABEL[account]} — ${monthTitleRu(month)}`);
+  // null — the whole month; a week — «PDF недели».
+  const [printWeek, setPrintWeek] = useState<PlannedWeek | null>(null);
+  const printMonth = () => {
+    flushSync(() => setPrintWeek(null));
+    void print();
+  };
+  const printOneWeek = (week: PlannedWeek) => {
+    flushSync(() => setPrintWeek(week));
+    void print(`План ${ACCOUNT_LABEL[account]} — неделя ${week.replace("week_", "")}, ${weekRangeRu(month, week)}`);
+  };
+  const viewCard = viewing ? cardAt(viewing) : null;
   useScrollToWeek(current.month === month ? `week-${current.week}` : null);
 
   // The column on computers is in the page from the first paint; phones get the same picker in a sheet.
@@ -413,6 +446,12 @@ export function AdminPlan({
         if (!active) return;
         api.promote(active);
         if (!desktop) setActive(null);
+      }}
+      onOpen={() => {
+        if (!active) return;
+        const ref = active;
+        if (!desktop) setActive(null);
+        setViewing(ref);
       }}
     />
   );
@@ -448,7 +487,7 @@ export function AdminPlan({
               </button>
             ) : null}
             <span className="shrink-0 sm:ml-auto xl:ml-0">
-              <PdfButton onClick={print} busy={printing} />
+              <PdfButton onClick={printMonth} busy={printing} />
             </span>
           </div>
         </header>
@@ -472,6 +511,20 @@ export function AdminPlan({
                   current={current.month === month && current.week === week}
                   filled={filled}
                   extra={
+                    <>
+                    {!weekEmpty ? (
+                      <button
+                        type="button"
+                        onClick={() => printOneWeek(week)}
+                        disabled={printing}
+                        title="Скачать PDF этой недели"
+                        aria-label={`Скачать PDF: неделя ${week.replace("week_", "")}`}
+                        className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/70 px-3 text-[12px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] transition-all duration-300 [transition-timing-function:var(--spring)] hover:bg-white hover:text-[var(--ink)] active:scale-95 disabled:opacity-50 sm:h-8 sm:min-w-0"
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">PDF</span>
+                      </button>
+                    ) : null}
                     <ClearWeek
                       filled={filled}
                       onClear={() => {
@@ -479,6 +532,7 @@ export function AdminPlan({
                         setActive((value) => (value && value.week === week && value.month === month ? null : value));
                       }}
                     />
+                    </>
                   }
                 >
                   {plannerDayOrder.map((day) => {
@@ -531,7 +585,22 @@ export function AdminPlan({
         </div>
       </PlanSheet>
 
-      {printing ? <PlanPrint ref={printRef} account={account} month={month} slots={slots} cards={cards} /> : null}
+      <PlanCardView
+        card={viewCard}
+        place={viewing ? slotName(viewing) : null}
+        onClose={() => setViewing(null)}
+        onReplace={() => {
+          const ref = viewing;
+          setViewing(null);
+          if (ref) setActive(ref);
+        }}
+        onRemove={() => {
+          if (viewing) api.clear(viewing);
+          setViewing(null);
+        }}
+      />
+
+      {printing ? <PlanPrint ref={printRef} account={account} month={month} slots={slots} cards={cards} week={printWeek} /> : null}
     </>
   );
 }

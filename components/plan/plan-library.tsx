@@ -89,7 +89,8 @@ export function PlanLibrary({
   desktop,
   onPick,
   onClear,
-  onPromote
+  onPromote,
+  onOpen
 }: {
   account: ProjectKey;
   cards: Record<string, PlanCard>;
@@ -102,6 +103,8 @@ export function PlanLibrary({
   onPick: (cardId: string) => void;
   onClear: () => void;
   onPromote: () => void;
+  /** «Раскрыть» the card that stands in the picked slot. */
+  onOpen?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -147,12 +150,14 @@ export function PlanLibrary({
 
       {active && activeCard ? (
         <div key={activeCard.id} className="mx-4 mt-2 flex items-center gap-3 rounded-[22px] bg-white/75 p-2.5 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] [animation:rise_.5s_var(--spring)_both] lg:mx-5">
-          <PlanCover card={activeCard} eager className="aspect-[4/5] w-11 rounded-[12px]" />
-          <div className="min-w-0 flex-1">
-            <div className="text-[12px] text-[var(--ink-soft)]">Сейчас стоит</div>
-            <div className="truncate text-[14px] font-medium text-[var(--ink)]">{activeCard.title}</div>
-            {cardMeta(activeCard) ? <div className="truncate text-[12px] text-[var(--ink-soft)]">{cardMeta(activeCard)}</div> : null}
-          </div>
+          <button type="button" onClick={onOpen} disabled={!onOpen} title="Раскрыть карточку" className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] text-left transition active:scale-[.98]">
+            <PlanCover card={activeCard} eager className="aspect-[4/5] w-11 rounded-[12px]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-[var(--ink-soft)]">Сейчас стоит · <span className="underline decoration-dotted underline-offset-2">раскрыть</span></span>
+              <span className="block truncate text-[14px] font-medium text-[var(--ink)]">{activeCard.title}</span>
+              {cardMeta(activeCard) ? <span className="block truncate text-[12px] text-[var(--ink-soft)]">{cardMeta(activeCard)}</span> : null}
+            </span>
+          </button>
           {cardLink(activeCard) ? <DropboxButton link={cardLink(activeCard)!} label={false} className="h-9 shrink-0 px-[10px]" /> : null}
           {active.pos !== 0 ? (
             <button type="button" onClick={onPromote} className="chip h-9 shrink-0 px-3" data-active="true" title="Поменять местами с главным">

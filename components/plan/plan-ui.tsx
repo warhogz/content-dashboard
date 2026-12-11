@@ -258,16 +258,17 @@ export function MonthNav({
 
 /** Burgundy «Скачать PDF» pill. */
 export function PdfButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  // The whole month; a single week has its own small button on the week card.
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={busy}
-      aria-label="Скачать PDF"
+      aria-label="Скачать PDF месяца"
       className="wine group inline-flex h-12 shrink-0 items-center gap-2 rounded-full pl-4 pr-2 text-[14px] font-medium transition active:scale-95 disabled:opacity-60 sm:pl-5"
     >
       <span className="sm:hidden">{busy ? "…" : "PDF"}</span>
-      <span className="hidden sm:inline">{busy ? "Готовим…" : "Скачать PDF"}</span>
+      <span className="hidden sm:inline">{busy ? "Готовим…" : "PDF месяца"}</span>
       <span className="grid h-8 w-8 place-items-center rounded-full bg-white/[.18]">
         <FileDown className={cn("h-4 w-4 transition-transform duration-300 [transition-timing-function:var(--spring)] group-hover:translate-y-0.5", busy && "animate-pulse")} />
       </span>
