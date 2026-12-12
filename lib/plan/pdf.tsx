@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Fragment, type ReactNode } from "react";
 import { Defs, Document, Font, Image, LinearGradient, Link, Page, Path, Rect, renderToBuffer, Stop, Svg, Text, View } from "@react-pdf/renderer";
-import { isTrashCard, slotKey, visibleWeeks, type PlanCard, type PlanSlots, type SlotPos } from "@/lib/plan/board";
+import { slotKey, visibleWeeks, type PlanCard, type PlanSlots, type SlotPos } from "@/lib/plan/board";
 import { DAY_RU, longDateRu, monthNameRu, monthTitleRu, planDate, plannerDayOrder, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
 import { cleanRefUrl, shortDate } from "@/lib/reels";
 import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
@@ -28,7 +28,6 @@ const WINE = "#6e2639";
 const BLUE = "#0061fe";
 const GREEN = "#2f7d4f";
 const AMBER = "#b8632a";
-const RED = "#c2332b";
 
 const fontFile = (name: string) => path.join(process.cwd(), "assets", "fonts", name);
 
@@ -88,12 +87,26 @@ function kindName(card: PlanCard) {
   return card.type_slug === "youtube" ? "YouTube" : "Рилс";
 }
 
+/**
+ * Only what changes how the item goes out. «Готов / не готов» is never written here:
+ * what stands in the plan is ready (the owner's rule).
+ */
 function state(card: PlanCard) {
   if (card.published_at) return { label: `Выложен ${shortDate(card.published_at)}`, color: GREEN };
-  if (isTrashCard(card)) return { label: "В корзине", color: SOFT };
   if (card.status_slug === "trial") return { label: "Пробный", color: AMBER };
-  if (card.status_slug === "not_ready") return { label: "Не готова", color: RED };
-  return { label: card.kind === "reel" ? "Готов" : "Готова", color: GREEN };
+  return null;
+}
+
+/** «Рилс» or «Рилс · Пробный». */
+function KindAndState({ card }: { card: PlanCard }) {
+  const status = state(card);
+  return (
+    <>
+      {kindName(card)}
+      {status ? " · " : ""}
+      {status ? <Text style={{ fontWeight: 600, color: status.color }}>{status.label}</Text> : null}
+    </>
+  );
 }
 
 /** Short kind for narrow places, the same words as on the site. */
@@ -109,15 +122,7 @@ const narrow = (title: string) =>
     .map((word) => (word.length > 10 ? `${word.slice(0, 8)}…` : word))
     .join(" ");
 
-const needsWork = (card: PlanCard) => !card.published_at && (card.status_slug === "not_ready" || isTrashCard(card) || !webLink(card.link));
-function problem(card: PlanCard) {
-  const parts = [];
-  if (isTrashCard(card)) parts.push("в корзине");
-  if (card.status_slug === "not_ready") parts.push("не готова");
-  if (!webLink(card.link)) parts.push("нет ссылки на Dropbox");
-  const text = parts.join(", ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
+const noLink = (card: PlanCard) => !webLink(card.link);
 
 function plural(count: number, one: string, few: string, many: string) {
   const tens = count % 100;
@@ -160,15 +165,16 @@ function Chevron({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** Where the item stands: a tick when it is out, a ring for a trial reel, otherwise a dot in the colour of its status. */
+/** A tick when it is out, a ring for a trial reel, nothing for the rest. */
 function StateMark({ card, size = 7 }: { card: PlanCard; size?: number }) {
-  if (!card.published_at && card.status_slug === "trial" && !isTrashCard(card)) return <View style={{ width: size + 1, height: size + 1, borderRadius: size, borderWidth: 1.8, borderColor: AMBER, flexShrink: 0 }} />;
-  if (!card.published_at) return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: state(card).color, flexShrink: 0 }} />;
-  return (
-    <Svg viewBox="0 0 24 24" style={{ width: size + 4, height: size + 4, flexShrink: 0 }}>
-      <Path d="m4 12.5 5.2 5.2L20 7" stroke={GREEN} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </Svg>
-  );
+  if (card.published_at)
+    return (
+      <Svg viewBox="0 0 24 24" style={{ width: size + 4, height: size + 4, flexShrink: 0 }}>
+        <Path d="m4 12.5 5.2 5.2L20 7" stroke={GREEN} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      </Svg>
+    );
+  if (card.status_slug === "trial") return <View style={{ width: size + 1, height: size + 1, borderRadius: size, borderWidth: 1.8, borderColor: AMBER, flexShrink: 0 }} />;
+  return null;
 }
 
 function WineFill({ width, height, id }: { width: number; height: number; id: string }) {
@@ -287,8 +293,8 @@ function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
   const weeks = Array.from(new Set(days.map((item) => item.week)));
   const ahead = days.filter((item): item is DayPlan & { main: PlanCard } => Boolean(item.main && !item.main.published_at && item.date && toIsoDate(item.date) >= input.today));
   const next = ahead[0];
-  const problems = ahead.filter((item) => needsWork(item.main));
-  const planned = days.flatMap((item) => (item.main ? [item.main] : []));
+  const problems = ahead.filter((item) => noLink(item.main));
+  const marked = days.flatMap((item) => (item.main && state(item.main) ? [item.main] : []));
   const [year, month, day] = input.today.split("-").map(Number);
 
   return (
@@ -309,7 +315,7 @@ function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
           const own = days.filter((item) => item.week === week);
           return own.some(hasPage) ? <WeekCard key={week} month={input.month} week={week} days={own} images={images} /> : <EmptyWeek key={week} month={input.month} week={week} />;
         })}
-        {planned.length ? <Legend cards={planned} /> : null}
+        {marked.length ? <Legend cards={marked} /> : null}
         {input.siteUrl ? (
           <Link src={input.siteUrl} style={{ height: 52, borderRadius: 26, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, textDecoration: "none" }}>
             <Text style={{ fontSize: 15, fontWeight: 600, color: INK }}>Открыть План на сайте</Text>
@@ -342,7 +348,6 @@ function MonthBar({ weeks, days }: { weeks: PlannedWeek[]; days: DayPlan[] }) {
 function NextUp({ item, card, images }: { item: DayPlan; card: PlanCard; images: PlanPdfImages }) {
   const link = webLink(card.link);
   const ref = refLink(card);
-  const status = state(card);
   const to = `#${dayId(item)}`;
   return (
     <View style={{ backgroundColor: "#fff", borderRadius: 30, padding: 12, flexDirection: "row", gap: 14 }}>
@@ -356,7 +361,7 @@ function NextUp({ item, card, images }: { item: DayPlan; card: PlanCard; images:
           </Text>
           <Text style={{ marginTop: 4, width: 200, fontSize: 20, fontWeight: 600, letterSpacing: -0.6, lineHeight: 1.15, maxLines: 2, textOverflow: "ellipsis" }}>{clean(card.title)}</Text>
           <Text style={{ marginTop: 3, fontSize: 13, color: SOFT }}>
-            {kindName(card)} · <Text style={{ fontWeight: 600, color: status.color }}>{status.label}</Text>
+            <KindAndState card={card} />
           </Text>
         </Link>
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
@@ -381,22 +386,21 @@ function NextUp({ item, card, images }: { item: DayPlan; card: PlanCard; images:
   );
 }
 
-/** Planned days ahead that cannot go out yet. Nothing to fix — no block. */
+/** Planned days ahead without a Dropbox link. All have one — no block. */
 function Attention({ items }: { items: (DayPlan & { main: PlanCard })[] }) {
   const shown = items.slice(0, 4);
   return (
     <View style={{ backgroundColor: "#fbeee2", borderRadius: 26, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
       <Text style={{ fontSize: 16, fontWeight: 600, letterSpacing: -0.3, color: "#7d3f16" }}>
-        {items.length} {plural(items.length, "день требует", "дня требуют", "дней требуют")} внимания
+        Нет ссылки на Dropbox: {items.length} {plural(items.length, "день", "дня", "дней")}
       </Text>
       {shown.map((item, index) => (
-        <Link key={dayId(item)} src={`#${dayId(item)}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, borderTopWidth: index ? 1 : 0, borderTopColor: "#f0dcc9", textDecoration: "none", color: INK }}>
+        <Link key={dayId(item)} src={`#${dayId(item)}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46, borderTopWidth: index ? 1 : 0, borderTopColor: "#f0dcc9", textDecoration: "none", color: INK }}>
           <Text style={{ width: 40, fontSize: 14, fontWeight: 600 }}>
             {DAY_RU[item.day].short} {item.date?.getDate()}
           </Text>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 14, fontWeight: 500, maxLines: 1, textOverflow: "ellipsis" }}>{clean(item.main.title)}</Text>
-            <Text style={{ fontSize: 12, color: "#9a5422" }}>{problem(item.main)}</Text>
           </View>
           <Chevron size={15} color="#9a5422" />
         </Link>
@@ -481,7 +485,7 @@ function EmptyWeek({ month, week }: { month: string; week: PlannedWeek }) {
 function Legend({ cards }: { cards: PlanCard[] }) {
   const marks = new Map<string, PlanCard>();
   for (const card of cards) {
-    const label = card.published_at ? "выложен" : state(card).label.toLowerCase().replace("готова", "готов");
+    const label = card.published_at ? "выложен" : "пробный";
     if (!marks.has(label)) marks.set(label, card);
   }
   return (
@@ -541,11 +545,14 @@ function WeekList({ days, images }: { days: DayPlan[]; images: PlanPdfImages }) 
                 <Thumb card={card} images={images} width={58} height={72} radius={14} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, fontWeight: 600, letterSpacing: -0.3, lineHeight: 1.2, maxLines: 2, textOverflow: "ellipsis" }}>{clean(card.title)}</Text>
-                  <Text style={{ marginTop: 3, fontSize: 12, color: SOFT, maxLines: 1, textOverflow: "ellipsis" }}>{kindName(card)}</Text>
-                  <Text style={{ marginTop: 1, fontSize: 12, color: SOFT }}>
-                    <Text style={{ fontWeight: 600, color: state(card).color }}>{state(card).label}</Text>
-                    {item.backups.length ? ` · +${item.backups.length} ${plural(item.backups.length, "запасной", "запасных", "запасных")}` : ""}
+                  <Text style={{ marginTop: 3, fontSize: 12, color: SOFT, maxLines: 1, textOverflow: "ellipsis" }}>
+                    <KindAndState card={card} />
                   </Text>
+                  {item.backups.length ? (
+                    <Text style={{ marginTop: 1, fontSize: 12, color: WINE }}>
+                      +{item.backups.length} {plural(item.backups.length, "запасной", "запасных", "запасных")}
+                    </Text>
+                  ) : null}
                 </View>
               </Link>
             ) : (
@@ -604,7 +611,6 @@ function MainCard({ card, images, id }: { card: PlanCard; images: PlanPdfImages;
   const image = images[card.id];
   const link = webLink(card.link);
   const ref = refLink(card);
-  const status = state(card);
   const meta = metaOf(card);
   const height = INNER * 1.25;
 
@@ -617,7 +623,7 @@ function MainCard({ card, images, id }: { card: PlanCard; images: PlanPdfImages;
       <View style={{ marginTop: 16, paddingHorizontal: 4 }}>
         <Text style={{ fontSize: 24, fontWeight: 600, letterSpacing: -0.8, lineHeight: 1.16 }}>{clean(card.title)}</Text>
         <Text style={{ marginTop: 5, fontSize: 14, lineHeight: 1.35, color: SOFT }}>
-          {kindName(card)} · <Text style={{ fontWeight: 600, color: status.color }}>{status.label}</Text>
+          <KindAndState card={card} />
           {meta ? ` · ${meta}` : ""}
         </Text>
       </View>
