@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { Defs, Document, Font, Image, LinearGradient, Link, Page, Path, Rect, renderToBuffer, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import { slotKey, visibleWeeks, type PlanCard, type PlanSlots, type SlotPos } from "@/lib/plan/board";
 import { DAY_RU, longDateRu, monthNameRu, monthTitleRu, planDate, plannerDayOrder, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
-import { cleanRefUrl, shortDate } from "@/lib/reels";
+import { cleanRefUrl } from "@/lib/reels";
 import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 
 /*
@@ -11,6 +11,7 @@ import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
   Month file: the overview (next up, what needs attention, weeks with covers and titles), then every week as a chapter — its list of days, then a page per planned day.
   Week file: just that chapter. Buttons at the top lead one step back: day → week → month.
   A day page: big clean cover, title, «Открыть в Dropbox», REF, backups.
+  No statuses anywhere (готов, пробный, выложен): what stands in the plan is ready — the owner's rule.
   Built on the server (app/api/plan/pdf), so it looks the same from an iPhone and from a computer.
 */
 
@@ -27,7 +28,6 @@ const FAINT = "#a6a2a3";
 const WINE = "#6e2639";
 const BLUE = "#0061fe";
 const GREEN = "#2f7d4f";
-const AMBER = "#b8632a";
 
 const fontFile = (name: string) => path.join(process.cwd(), "assets", "fonts", name);
 
@@ -87,28 +87,6 @@ function kindName(card: PlanCard) {
   return card.type_slug === "youtube" ? "YouTube" : "Рилс";
 }
 
-/**
- * Only what changes how the item goes out. «Готов / не готов» is never written here:
- * what stands in the plan is ready (the owner's rule).
- */
-function state(card: PlanCard) {
-  if (card.published_at) return { label: `Выложен ${shortDate(card.published_at)}`, color: GREEN };
-  if (card.status_slug === "trial") return { label: "Пробный", color: AMBER };
-  return null;
-}
-
-/** «Рилс» or «Рилс · Пробный». */
-function KindAndState({ card }: { card: PlanCard }) {
-  const status = state(card);
-  return (
-    <>
-      {kindName(card)}
-      {status ? " · " : ""}
-      {status ? <Text style={{ fontWeight: 600, color: status.color }}>{status.label}</Text> : null}
-    </>
-  );
-}
-
 /** Short kind for narrow places, the same words as on the site. */
 function kindShort(card: PlanCard) {
   if (card.kind === "carousel") return card.number != null ? `System ${String(card.number).padStart(3, "0")}` : "System";
@@ -163,18 +141,6 @@ function Chevron({ size, color }: { size: number; color: string }) {
       <Path d="m9 5 7 7-7 7" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );
-}
-
-/** A tick when it is out, a ring for a trial reel, nothing for the rest. */
-function StateMark({ card, size = 7 }: { card: PlanCard; size?: number }) {
-  if (card.published_at)
-    return (
-      <Svg viewBox="0 0 24 24" style={{ width: size + 4, height: size + 4, flexShrink: 0 }}>
-        <Path d="m4 12.5 5.2 5.2L20 7" stroke={GREEN} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      </Svg>
-    );
-  if (card.status_slug === "trial") return <View style={{ width: size + 1, height: size + 1, borderRadius: size, borderWidth: 1.8, borderColor: AMBER, flexShrink: 0 }} />;
-  return null;
 }
 
 function WineFill({ width, height, id }: { width: number; height: number; id: string }) {
@@ -294,7 +260,6 @@ function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
   const ahead = days.filter((item): item is DayPlan & { main: PlanCard } => Boolean(item.main && !item.main.published_at && item.date && toIsoDate(item.date) >= input.today));
   const next = ahead[0];
   const problems = ahead.filter((item) => noLink(item.main));
-  const marked = days.flatMap((item) => (item.main && state(item.main) ? [item.main] : []));
   const [year, month, day] = input.today.split("-").map(Number);
 
   return (
@@ -308,14 +273,13 @@ function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
       days={days}
       extra={<MonthBar weeks={weeks} days={days} />}
     >
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: 8 }}>
         {next ? <NextUp item={next} card={next.main} images={images} /> : null}
         {problems.length ? <Attention items={problems} /> : null}
         {weeks.map((week) => {
           const own = days.filter((item) => item.week === week);
           return own.some(hasPage) ? <WeekCard key={week} month={input.month} week={week} days={own} images={images} /> : <EmptyWeek key={week} month={input.month} week={week} />;
         })}
-        {marked.length ? <Legend cards={marked} /> : null}
         {input.siteUrl ? (
           <Link src={input.siteUrl} style={{ height: 52, borderRadius: 26, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, textDecoration: "none" }}>
             <Text style={{ fontSize: 15, fontWeight: 600, color: INK }}>Открыть План на сайте</Text>
@@ -361,7 +325,7 @@ function NextUp({ item, card, images }: { item: DayPlan; card: PlanCard; images:
           </Text>
           <Text style={{ marginTop: 4, width: 200, fontSize: 20, fontWeight: 600, letterSpacing: -0.6, lineHeight: 1.15, maxLines: 2, textOverflow: "ellipsis" }}>{clean(card.title)}</Text>
           <Text style={{ marginTop: 3, fontSize: 13, color: SOFT }}>
-            <KindAndState card={card} />
+            {kindName(card)}
           </Text>
         </Link>
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
@@ -410,16 +374,17 @@ function Attention({ items }: { items: (DayPlan & { main: PlanCard })[] }) {
   );
 }
 
-/** A week with something in it: five covers with format, status and title under them. */
+/** A week with something in it, kept low so that a full month stays short: five covers with format and title. */
 function WeekCard({ month, week, days, images }: { month: string; week: PlannedWeek; days: DayPlan[]; images: PlanPdfImages }) {
   const pad = 13;
   const gap = 7;
   const cell = (W - 24 - pad * 2 - gap * 4) / 5;
+  const coverHeight = cell * 1.1;
   const filled = days.filter((item) => item.main).length;
 
   return (
-    <View style={{ backgroundColor: "#fff", borderRadius: 28, paddingHorizontal: pad, paddingBottom: 15 }}>
-      <Link src={`#${week}`} style={{ height: 50, flexDirection: "row", alignItems: "center", textDecoration: "none", color: INK }}>
+    <View style={{ backgroundColor: "#fff", borderRadius: 26, paddingHorizontal: pad, paddingBottom: 12 }}>
+      <Link src={`#${week}`} style={{ height: 42, flexDirection: "row", alignItems: "center", textDecoration: "none", color: INK }}>
         <Text style={{ flex: 1, fontSize: 17, fontWeight: 600, letterSpacing: -0.4 }}>
           {weekName(week)} <Text style={{ fontSize: 14, fontWeight: 400, letterSpacing: 0, color: SOFT }}>{"\u00a0"}{weekRangeRu(month, week)}</Text>
         </Text>
@@ -433,23 +398,19 @@ function WeekCard({ month, week, days, images }: { month: string; week: PlannedW
           const card = item.main;
           const body = (
             <>
-              <Text style={{ fontSize: 12, color: SOFT, marginBottom: 5 }}>
+              <Text style={{ fontSize: 12, color: SOFT, marginBottom: 4 }}>
                 {DAY_RU[item.day].short} <Text style={{ fontWeight: 600, color: card ? INK : SOFT }}>{item.date?.getDate()}</Text>
               </Text>
               {card ? (
                 <>
-                  <Thumb card={card} images={images} width={cell} height={cell * 1.25} radius={14} />
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3.5, marginTop: 7 }}>
-                    <StateMark card={card} size={6} />
-                    <Text style={{ fontSize: 9.5, letterSpacing: -0.1, color: SOFT }}>{kindShort(card)}</Text>
-                  </View>
-                  <Text style={{ marginTop: 2, fontSize: 10.5, fontWeight: 600, letterSpacing: -0.2, lineHeight: 1.2, color: INK, maxLines: 3, textOverflow: "ellipsis" }}>{narrow(card.title)}</Text>
-                  {item.backups.length ? <Text style={{ marginTop: 3, fontSize: 10, fontWeight: 500, color: WINE }}>+{item.backups.length} запас</Text> : null}
+                  <Thumb card={card} images={images} width={cell} height={coverHeight} radius={13} />
+                  <Text style={{ marginTop: 5, fontSize: 9.5, letterSpacing: -0.1, color: SOFT }}>{kindShort(card)}</Text>
+                  <Text style={{ marginTop: 1, fontSize: 10.5, fontWeight: 600, letterSpacing: -0.2, lineHeight: 1.2, color: INK, maxLines: 2, textOverflow: "ellipsis" }}>{narrow(card.title)}</Text>
                 </>
               ) : (
                 <>
-                  <View style={{ width: cell, height: cell * 1.25, borderRadius: 14, backgroundColor: BG }} />
-                  <Text style={{ marginTop: 6, fontSize: 10.5, color: SOFT }}>{item.backups.length ? "Только запас" : "Свободно"}</Text>
+                  <View style={{ width: cell, height: coverHeight, borderRadius: 13, backgroundColor: BG }} />
+                  <Text style={{ marginTop: 5, fontSize: 10, color: SOFT }}>{item.backups.length ? "Только запас" : "Свободно"}</Text>
                 </>
               )}
             </>
@@ -472,30 +433,11 @@ function WeekCard({ month, week, days, images }: { month: string; week: PlannedW
 /** Nothing planned: one quiet line instead of five empty boxes. */
 function EmptyWeek({ month, week }: { month: string; week: PlannedWeek }) {
   return (
-    <View style={{ height: 50, borderRadius: 25, backgroundColor: "#e9e4df", paddingHorizontal: 18, flexDirection: "row", alignItems: "center" }}>
+    <View style={{ height: 44, borderRadius: 22, backgroundColor: "#e9e4df", paddingHorizontal: 18, flexDirection: "row", alignItems: "center" }}>
       <Text style={{ flex: 1, fontSize: 15, fontWeight: 500, letterSpacing: -0.2, color: SOFT }}>
         {weekName(week)} <Text style={{ fontSize: 13, fontWeight: 400, letterSpacing: 0 }}>{"\u00a0"}{weekRangeRu(month, week)}</Text>
       </Text>
       <Text style={{ fontSize: 13, color: SOFT }}>свободна</Text>
-    </View>
-  );
-}
-
-/** Explains only the marks that are on this page. */
-function Legend({ cards }: { cards: PlanCard[] }) {
-  const marks = new Map<string, PlanCard>();
-  for (const card of cards) {
-    const label = card.published_at ? "выложен" : "пробный";
-    if (!marks.has(label)) marks.set(label, card);
-  }
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 14, rowGap: 4, paddingVertical: 4 }}>
-      {Array.from(marks, ([label, card]) => (
-        <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-          <StateMark card={card} />
-          <Text style={{ fontSize: 12, color: SOFT }}>{label}</Text>
-        </View>
-      ))}
     </View>
   );
 }
@@ -546,7 +488,7 @@ function WeekList({ days, images }: { days: DayPlan[]; images: PlanPdfImages }) 
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, fontWeight: 600, letterSpacing: -0.3, lineHeight: 1.2, maxLines: 2, textOverflow: "ellipsis" }}>{clean(card.title)}</Text>
                   <Text style={{ marginTop: 3, fontSize: 12, color: SOFT, maxLines: 1, textOverflow: "ellipsis" }}>
-                    <KindAndState card={card} />
+                    {kindName(card)}
                   </Text>
                   {item.backups.length ? (
                     <Text style={{ marginTop: 1, fontSize: 12, color: WINE }}>
@@ -623,7 +565,7 @@ function MainCard({ card, images, id }: { card: PlanCard; images: PlanPdfImages;
       <View style={{ marginTop: 16, paddingHorizontal: 4 }}>
         <Text style={{ fontSize: 24, fontWeight: 600, letterSpacing: -0.8, lineHeight: 1.16 }}>{clean(card.title)}</Text>
         <Text style={{ marginTop: 5, fontSize: 14, lineHeight: 1.35, color: SOFT }}>
-          <KindAndState card={card} />
+          {kindName(card)}
           {meta ? ` · ${meta}` : ""}
         </Text>
       </View>
