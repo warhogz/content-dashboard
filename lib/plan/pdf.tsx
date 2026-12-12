@@ -157,6 +157,34 @@ function WineFill({ width, height, id }: { width: number; height: number; id: st
   );
 }
 
+/** Page head: deep burgundy behind the white text, then a long eased fade into the page colour with no edge. */
+const FADE_HEIGHT = 480;
+const FADE_FROM = 0.55;
+const FADE_STOPS = (() => {
+  const mix = (a: string, b: string, t: number) =>
+    `#${[1, 3, 5].map((at) => Math.round(parseInt(a.slice(at, at + 2), 16) * (1 - t) + parseInt(b.slice(at, at + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
+  const steps = 14;
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const t = index / steps;
+    return { offset: FADE_FROM + (1 - FADE_FROM) * t, color: mix("#8d3a52", BG, t * t * (3 - 2 * t)) };
+  });
+})();
+
+function WineFade({ id }: { id: string }) {
+  return (
+    <Svg viewBox={`0 0 ${W} ${FADE_HEIGHT}`} style={{ position: "absolute", left: 0, top: 0, width: W, height: FADE_HEIGHT }}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0.08" y2="1">
+          {[{ offset: 0, color: "#3f101e" }, { offset: 0.3, color: "#642036" }, ...FADE_STOPS].map((stop) => (
+            <Stop key={stop.offset} offset={String(stop.offset)} stopColor={stop.color} />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width={W} height={FADE_HEIGHT} fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
 function Pill({ children, color = INK, background = "#fff" }: { children: string; color?: string; background?: string }) {
   return (
     <View style={{ height: 28, borderRadius: 14, paddingHorizontal: 12, backgroundColor: background, justifyContent: "center" }}>
@@ -219,8 +247,8 @@ function WinePage({
 
   return (
     <Page size={PAGE_SIZE} wrap={false} bookmark={bookmark} style={{ fontFamily: "Inter", backgroundColor: BG, color: INK, paddingBottom: 24 }}>
-      <View id={id} style={{ position: "absolute", left: 0, top: 0, width: W, height: 330 }}>
-        <WineFill width={W} height={330} id={`top-${id}`} />
+      <View id={id} style={{ position: "absolute", left: 0, top: 0, width: W, height: FADE_HEIGHT }}>
+        <WineFade id={`top-${id}`} />
       </View>
 
       <View style={{ paddingHorizontal: PAD + 4, paddingTop: 30, color: "#fff" }}>
