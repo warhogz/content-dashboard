@@ -2,12 +2,11 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { ArrowLeftRight, ArrowUp, BookOpen, CalendarDays, FileDown, Plus, Trash2, X } from "lucide-react";
-import { flushSync } from "react-dom";
 import { PlanItemViewer } from "@/components/plan/plan-item-viewer";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
 import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
-import { PlanPrint, usePlanPrint } from "@/components/plan/plan-print";
+import { usePlanPdf } from "@/components/plan/use-plan-pdf";
 import {
   DayLabel,
   DropboxButton,
@@ -432,17 +431,7 @@ export function AdminPlan({
   const activeCard = active ? cardAt(active) : null;
   // The phone sheet keeps its last title while it slides away.
   const sheetRef = active ?? lastActive;
-  const { ref: printRef, printing, print } = usePlanPrint(`План ${ACCOUNT_LABEL[account]} — ${monthTitleRu(month)}`);
-  // null — the whole month; a week — «PDF недели».
-  const [printWeek, setPrintWeek] = useState<PlannedWeek | null>(null);
-  const printMonth = () => {
-    flushSync(() => setPrintWeek(null));
-    void print();
-  };
-  const printOneWeek = (week: PlannedWeek) => {
-    flushSync(() => setPrintWeek(week));
-    void print(`План ${ACCOUNT_LABEL[account]} — неделя ${week.replace("week_", "")}, ${weekRangeRu(month, week)}`);
-  };
+  const pdf = usePlanPdf({ account, month, saving: editor.saving });
   const viewItemId = viewing ? slots[slotKey(viewing)] || null : null;
   const closeViewer = useCallback(() => setViewing(null), []);
   useScrollToWeek(current.month === month ? `week-${current.week}` : null);
@@ -509,7 +498,7 @@ export function AdminPlan({
               </button>
             ) : null}
             <span className="shrink-0 sm:ml-auto xl:ml-0">
-              <PdfButton onClick={printMonth} busy={printing} />
+              <PdfButton onClick={() => void pdf.download(null)} busy={pdf.busy} />
             </span>
           </div>
         </header>
@@ -537,8 +526,8 @@ export function AdminPlan({
                     {!weekEmpty ? (
                       <button
                         type="button"
-                        onClick={() => printOneWeek(week)}
-                        disabled={printing}
+                        onClick={() => void pdf.download(week)}
+                        disabled={pdf.busy}
                         title="Скачать PDF этой недели"
                         aria-label={`Скачать PDF: неделя ${week.replace("week_", "")}`}
                         className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/70 px-3 text-[12px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] transition-all duration-300 [transition-timing-function:var(--spring)] hover:bg-white hover:text-[var(--ink)] active:scale-95 disabled:opacity-50 sm:h-8 sm:min-w-0"
@@ -609,7 +598,6 @@ export function AdminPlan({
 
       <PlanItemViewer itemId={viewItemId} onClose={closeViewer} />
 
-      {printing ? <PlanPrint ref={printRef} account={account} month={month} slots={slots} cards={cards} week={printWeek} /> : null}
     </>
   );
 }

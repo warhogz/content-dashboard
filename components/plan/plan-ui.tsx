@@ -256,7 +256,7 @@ export function MonthNav({
   );
 }
 
-/** Burgundy «Скачать PDF» pill. */
+/** Burgundy «PDF месяца» pill. */
 export function PdfButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
   // The whole month; a single week has its own small button on the week card.
   return (

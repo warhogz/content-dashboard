@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The live office route reads its 3D scene from disk (see app/office/[token]/route.ts).
+  // Read from disk by routes: the live office 3D scene and the fonts of the plan PDF.
   outputFileTracingIncludes: {
-    "/office/[token]": ["./office/scene.html"]
+    "/office/[token]": ["./office/scene.html"],
+    "/api/plan/pdf": ["./assets/fonts/*.ttf"]
   },
   async redirects() {
     // The Press section used to live at /media.
