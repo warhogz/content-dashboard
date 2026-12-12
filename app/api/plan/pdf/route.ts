@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   try {
     await serverTimeZone();
     const { slots, cards } = await getPlanSnapshot({ withLibrary: false });
-    const input: PlanPdfInput = { account, accountLabel: account === "mena" ? "Mena" : "LA", month, week: (weekParam as PlannedWeek) || null, slots, cards, today: todayIso(), siteUrl: `${request.nextUrl.origin}/plan?month=${month}` };
+    const input: PlanPdfInput = { account, accountLabel: account === "mena" ? "Mena" : "LA", month, week: (weekParam as PlannedWeek) || null, slots, cards, today: todayIso() };
 
     const wanted = new Map<string, { id: string; link: string | null; big: boolean }>();
     for (const day of planPdfDays(input)) {

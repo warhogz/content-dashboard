@@ -28,7 +28,6 @@ const SOFT = "#6d6a6c";
 const FAINT = "#a6a2a3";
 const WINE = "#6e2639";
 const BLUE = "#0061fe";
-const GREEN = "#2f7d4f";
 
 const fontFile = (name: string) => path.join(process.cwd(), "assets", "fonts", name);
 
@@ -61,8 +60,6 @@ export type PlanPdfInput = {
   cards: Record<string, PlanCard>;
   /** "2026-12-11": the day the file is made. */
   today: string;
-  /** Address of the Plan on the site, for «Открыть План на сайте». */
-  siteUrl: string | null;
 };
 
 type DayPlan = { week: PlannedWeek; day: PlannedDay; date: Date | null; main: PlanCard | null; backups: PlanCard[] };
@@ -302,12 +299,6 @@ function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
           const own = days.filter((item) => item.week === week);
           return own.some(hasPage) ? <WeekCard key={week} month={input.month} week={week} days={own} images={images} /> : <EmptyWeek key={week} month={input.month} week={week} />;
         })}
-        {input.siteUrl ? (
-          <Link src={input.siteUrl} style={{ height: 52, borderRadius: 26, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, textDecoration: "none" }}>
-            <Text style={{ fontSize: 15, fontWeight: 600, color: INK }}>Открыть План на сайте</Text>
-            <Arrow size={16} color={INK} />
-          </Link>
-        ) : null}
       </View>
     </WinePage>
   );
@@ -336,18 +327,17 @@ function WeekCard({ month, week, days, images }: { month: string; week: PlannedW
   const gap = 7;
   const cell = (W - 24 - pad * 2 - gap * 4) / 5;
   const coverHeight = cell * 1.1;
-  const filled = days.filter((item) => item.main).length;
 
   return (
     <View style={{ backgroundColor: "#fff", borderRadius: 26, paddingHorizontal: pad, paddingBottom: 12 }}>
-      <Link src={`#${week}`} style={{ height: 42, flexDirection: "row", alignItems: "center", textDecoration: "none", color: INK }}>
+      <Link src={`#${week}`} style={{ height: 50, flexDirection: "row", alignItems: "center", textDecoration: "none", color: INK }}>
         <Text style={{ flex: 1, fontSize: 17, fontWeight: 600, letterSpacing: -0.4 }}>
           {weekName(week)} <Text style={{ fontSize: 14, fontWeight: 400, letterSpacing: 0, color: SOFT }}>{"\u00a0"}{weekRangeRu(month, week)}</Text>
         </Text>
-        <Text style={{ fontSize: 13, fontWeight: 500, color: filled === days.length ? GREEN : SOFT, marginRight: 4 }}>
-          {filled} из {days.length}
-        </Text>
-        <Chevron size={15} color={SOFT} />
+        <View style={{ height: 30, borderRadius: 15, backgroundColor: WINE, paddingLeft: 13, paddingRight: 8, flexDirection: "row", alignItems: "center", gap: 3 }}>
+          <Text style={{ fontSize: 13, fontWeight: 600, color: "#fff" }}>Перейти</Text>
+          <Chevron size={13} color="#fff" />
+        </View>
       </Link>
       <View style={{ flexDirection: "row", gap }}>
         {days.map((item) => {
@@ -398,7 +388,8 @@ function EmptyWeek({ month, week }: { month: string; week: PlannedWeek }) {
   );
 }
 
-function WeekPage({ input, week, days, images }: { input: PlanPdfInput; week: PlannedWeek; days: DayPlan[]; images: PlanPdfImages }) {
+/** `next`: the next week that has pages, null on the last one. */
+function WeekPage({ input, week, next, days, images }: { input: PlanPdfInput; week: PlannedWeek; next: PlannedWeek | null; days: DayPlan[]; images: PlanPdfImages }) {
   return (
     <WinePage
       id={week}
@@ -410,6 +401,19 @@ function WeekPage({ input, week, days, images }: { input: PlanPdfInput; week: Pl
       days={days}
     >
       <WeekList days={days} images={images} />
+      {input.week ? null : (
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+          <Link src="#month" style={{ flex: 1, height: 52, borderRadius: 26, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>
+            <Text style={{ fontSize: 15, fontWeight: 600, color: INK }}>‹  Весь месяц</Text>
+          </Link>
+          {next ? (
+            <Link src={`#${next}`} style={{ flex: 1, height: 52, borderRadius: 26, backgroundColor: WINE, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, textDecoration: "none" }}>
+              <Text style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>{weekName(next)}</Text>
+              <Chevron size={15} color="#fff" />
+            </Link>
+          ) : null}
+        </View>
+      )}
     </WinePage>
   );
 }
@@ -564,11 +568,11 @@ function planDocument({ input, days, images, title }: { input: PlanPdfInput; day
   return (
     <Document title={title} author="NOBÉL" language="ru">
       {input.week ? null : <MonthPage input={input} days={days} images={images} />}
-      {weeks.map((week) => {
+      {weeks.map((week, index) => {
         const own = days.filter((item) => item.week === week);
         return (
           <Fragment key={week}>
-            <WeekPage input={input} week={week} days={own} images={images} />
+            <WeekPage input={input} week={week} next={weeks[index + 1] ?? null} days={own} images={images} />
             {own.filter(hasPage).map((item) => (
               <DayPage key={dayId(item)} item={item} images={images} />
             ))}
