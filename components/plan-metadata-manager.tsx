@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { Pencil, Plus, X } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { mergeCatalogValues } from "@/lib/plan/catalogs";
@@ -30,6 +31,7 @@ function CatalogSection({
   const [values, setValues] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -123,7 +125,7 @@ function CatalogSection({
               type="button"
               aria-label={`Удалить «${value}»`}
               disabled={pending}
-              onClick={() => remove(value)}
+              onClick={() => setRemoving(value)}
               className="grid h-8 w-8 place-items-center rounded-full opacity-60 transition hover:bg-[rgba(18,17,19,.06)] hover:opacity-100 active:scale-90"
             >
               <X className="h-3.5 w-3.5" />
@@ -132,6 +134,18 @@ function CatalogSection({
         ))}
         {!values.length ? <span className="text-[13px] text-[var(--ink-faint)]">Пока пусто</span> : null}
       </div>
+
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={`Удалить «${removing}»?`}
+        description={`Название пропадёт из списка «${title}».`}
+        confirmLabel="Удалить"
+        onConfirm={() => {
+          if (removing !== null) remove(removing);
+          setRemoving(null);
+        }}
+      />
     </section>
   );
 }

@@ -15,9 +15,14 @@ export function Dialog({
   className
 }: React.PropsWithChildren<{ open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; className?: string }>) {
   React.useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && onOpenChange(false);
-    if (open) window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
+    // Caught first, so Escape closes only this window and not the sheet under it.
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onOpenChange(false);
+    };
+    if (open) window.addEventListener("keydown", onEsc, true);
+    return () => window.removeEventListener("keydown", onEsc, true);
   }, [open, onOpenChange]);
 
   if (!open || typeof document === "undefined") return null;

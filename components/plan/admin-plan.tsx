@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent
 import { ArrowLeftRight, ArrowUp, BookOpen, CalendarDays, FileDown, Link2Off, Plus, Trash2, X } from "lucide-react";
 import { PlanItemViewer } from "@/components/plan/plan-item-viewer";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
 import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
 import { usePlanPdf } from "@/components/plan/use-plan-pdf";
@@ -284,45 +285,8 @@ const Day = memo(function Day({
   );
 });
 
-/* ---------- Two-step «Очистить» for a week ---------- */
-
-function ClearWeek({ filled, onClear }: { filled: number; onClear: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = window.setTimeout(() => setConfirming(false), 3000);
-    return () => window.clearTimeout(timer);
-  }, [confirming]);
-
-  if (!filled && !confirming) return null;
-
-  return (
-    <button
-      type="button"
-      aria-label="Очистить неделю"
-      title="Очистить неделю"
-      onClick={() => {
-        if (confirming) {
-          setConfirming(false);
-          onClear();
-        } else setConfirming(true);
-      }}
-      className={cn(
-        "inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium sm:h-8 sm:min-w-0 transition-all duration-300 [transition-timing-function:var(--spring)] active:scale-95",
-        confirming ? "wine" : "bg-white/70 text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] hover:bg-white hover:text-[var(--ink)]"
-      )}
-    >
-      {confirming ? (
-        "Точно очистить?"
-      ) : (
-        <>
-          <Trash2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Очистить</span>
-        </>
-      )}
-    </button>
-  );
-}
+/** What the confirmation window asks about; `run` does it. Nothing leaves the plan without this window. */
+type Removal = { title: string; description: string; label: string; run: () => void };
 
 /* ---------- The editor ---------- */
 
@@ -350,6 +314,7 @@ export function AdminPlan({
   const [viewing, setViewing] = useState<SlotRef | null>(null);
   const [lastActive, setLastActive] = useState<SlotRef | null>(null);
   const [catalogsOpen, setCatalogsOpen] = useState(false);
+  const [removal, setRemoval] = useState<Removal | null>(null);
 
   const weeks = visibleWeeks(slots, account, month);
   const stats = monthStats(slots, account, month);
@@ -399,11 +364,43 @@ export function AdminPlan({
     [editor, toast]
   );
 
+  const askClear = useCallback(
+    (ref: SlotRef, after?: () => void) => {
+      const card = live.current.cards[editor.slotsRef.current[slotKey(ref)] || ""];
+      if (!card) return;
+      setRemoval({
+        title: `Убрать «${card.title}» из плана?`,
+        description: `${slotName(ref)}. Сама карточка на сайте останется.`,
+        label: "Убрать",
+        run: () => {
+          editor.set(ref, null, "Убрали из плана");
+          after?.();
+        }
+      });
+    },
+    [editor]
+  );
+
+  const askClearWeek = (week: PlannedWeek) => {
+    const refs = plannerDayOrder.flatMap((day) => ([0, 1, 2] as SlotPos[]).map((pos): SlotRef => ({ account, month, week, day, pos }))).filter((ref) => slots[slotKey(ref)]);
+    const backups = refs.filter((ref) => ref.pos !== 0).length;
+    const main = refs.length - backups;
+    setRemoval({
+      title: `Очистить неделю ${week.replace("week_", "")}?`,
+      description: `${weekRangeRu(month, week)}. Из плана уйдут главные: ${main}${backups ? `, запасные: ${backups}` : ""}. Сами карточки на сайте останутся.`,
+      label: "Очистить",
+      run: () => {
+        editor.clearWeek(account, month, week);
+        setActive((value) => (value && value.week === week && value.month === month ? null : value));
+      }
+    });
+  };
+
   const api = useMemo<BoardApi>(
     () => ({
       select: (ref) => setActive((value) => (!live.current.desktop && value && sameRef(value, ref) ? null : ref)),
       open: (ref) => setViewing(ref),
-      clear: (ref) => editor.set(ref, null, "Убрали из плана"),
+      clear: (ref) => askClear(ref),
       promote: (ref) => {
         editor.move(ref, { ...ref, pos: 0 }, "Теперь это главный ролик");
         setActive((value) => (value && sameRef(value, ref) ? { ...ref, pos: 0 } : value));
@@ -421,7 +418,7 @@ export function AdminPlan({
         }
       }
     }),
-    [editor]
+    [askClear, editor]
   );
 
   // «Свободно» tile: jump to the first empty day (on a phone this opens the picker for it).
@@ -463,8 +460,9 @@ export function AdminPlan({
       onPick={pick}
       onClear={() => {
         if (!active) return;
-        api.clear(active);
-        if (!desktop) setActive(null);
+        askClear(active, () => {
+          if (!live.current.desktop) setActive(null);
+        });
       }}
       onPromote={() => {
         if (!active) return;
@@ -577,13 +575,18 @@ export function AdminPlan({
                         <span className="hidden sm:inline">PDF</span>
                       </button>
                     ) : null}
-                    <ClearWeek
-                      filled={filled}
-                      onClear={() => {
-                        editor.clearWeek(account, month, week);
-                        setActive((value) => (value && value.week === week && value.month === month ? null : value));
-                      }}
-                    />
+                    {!weekEmpty ? (
+                      <button
+                        type="button"
+                        aria-label="Очистить неделю"
+                        title="Очистить неделю"
+                        onClick={() => askClearWeek(week)}
+                        className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/70 px-3 text-[12px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] transition-all duration-300 [transition-timing-function:var(--spring)] hover:bg-white hover:text-[var(--ink)] active:scale-95 sm:h-8 sm:min-w-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Очистить</span>
+                      </button>
+                    ) : null}
                     </>
                   }
                 >
@@ -639,6 +642,17 @@ export function AdminPlan({
 
       <PlanItemViewer itemId={viewItemId} onClose={closeViewer} />
 
+      <ConfirmDialog
+        open={Boolean(removal)}
+        onOpenChange={(open) => !open && setRemoval(null)}
+        title={removal?.title ?? ""}
+        description={removal?.description ?? ""}
+        confirmLabel={removal?.label}
+        onConfirm={() => {
+          removal?.run();
+          setRemoval(null);
+        }}
+      />
     </>
   );
 }
