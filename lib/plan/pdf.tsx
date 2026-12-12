@@ -1,4 +1,5 @@
 import path from "node:path";
+import { Fragment, type ReactNode } from "react";
 import { Defs, Document, Font, Image, LinearGradient, Link, Page, Path, Rect, renderToBuffer, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import { isTrashCard, slotKey, visibleWeeks, type PlanCard, type PlanSlots, type SlotPos } from "@/lib/plan/board";
 import { DAY_RU, longDateRu, monthNameRu, monthTitleRu, planDate, plannerDayOrder, weekRangeRu } from "@/lib/plan/dates";
@@ -7,8 +8,9 @@ import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 
 /*
   The plan as a PDF made for phones: pages are as wide as a phone (390) and as tall as what is on them.
-  First page: the calendar of the month (or the list of one week), each reel jumps to its own page.
-  Then one page per planned day: big clean cover, title, «Открыть в Dropbox», REF, backups.
+  Month file: the calendar, then every week as a chapter — its list of days, then a page per planned day.
+  Week file: just that chapter. Buttons at the top lead one step back: day → week → month.
+  A day page: big clean cover, title, «Открыть в Dropbox», REF, backups.
   Built on the server (app/api/plan/pdf), so it looks the same from an iPhone and from a computer.
 */
 
@@ -94,6 +96,7 @@ const refLink = (card: PlanCard) => webLink(card.ref_url ? cleanRefUrl(card.ref_
 const isDropbox = (link: string) => /^https?:\/\/([^/]+\.)?dropbox\.com\//i.test(link);
 const metaOf = (card: PlanCard) => clean([card.project_name, card.room_zone].filter(Boolean).join(" · "));
 const dayId = (item: DayPlan) => `${item.week}-${item.day}`;
+const weekName = (week: PlannedWeek) => `Неделя ${week.replace("week_", "")}`;
 const hasPage = (item: DayPlan) => Boolean(item.main || item.backups.length);
 
 /* ---------- Small pieces ---------- */
@@ -165,26 +168,41 @@ function RoundRef({ link }: { link: string }) {
 
 /* ---------- First page ---------- */
 
-function FirstPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan[]; images: PlanPdfImages }) {
-  const { month, week, accountLabel } = input;
+function WinePage({
+  id,
+  bookmark,
+  corner,
+  kicker,
+  title,
+  titleSize,
+  days,
+  children
+}: {
+  id: string;
+  bookmark: string;
+  corner: ReactNode;
+  kicker: string;
+  title: string;
+  titleSize: number;
+  days: DayPlan[];
+  children: ReactNode;
+}) {
   const planned = days.filter((item) => item.main).length;
   const backups = days.reduce((sum, item) => sum + item.backups.length, 0);
 
   return (
-    <Page size={PAGE_SIZE} wrap={false} bookmark={week ? "Неделя" : "Календарь"} style={{ fontFamily: "Inter", backgroundColor: BG, color: INK, paddingBottom: 24 }}>
-      <View id="start" style={{ position: "absolute", left: 0, top: 0, width: W, height: 330 }}>
-        <WineFill width={W} height={330} id="top" />
+    <Page size={PAGE_SIZE} wrap={false} bookmark={bookmark} style={{ fontFamily: "Inter", backgroundColor: BG, color: INK, paddingBottom: 24 }}>
+      <View id={id} style={{ position: "absolute", left: 0, top: 0, width: W, height: 330 }}>
+        <WineFill width={W} height={330} id={`top-${id}`} />
       </View>
 
-      <View style={{ paddingHorizontal: PAD + 4, paddingTop: 34, color: "#fff" }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+      <View style={{ paddingHorizontal: PAD + 4, paddingTop: 30, color: "#fff" }}>
+        <View style={{ height: 40, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Text style={{ fontSize: 13, fontWeight: 600, letterSpacing: 3.4 }}>NOBÉL</Text>
-          <Pill color={WINE}>{accountLabel}</Pill>
+          {corner}
         </View>
-        <Text style={{ marginTop: 26, fontSize: 14, color: "#ead9de" }}>{week ? `План · ${monthTitleRu(month)}` : "План публикаций"}</Text>
-        <Text style={{ marginTop: 4, fontSize: week ? 44 : 54, fontWeight: 500, letterSpacing: week ? -1.8 : -2.4, lineHeight: 1.1 }}>
-          {week ? weekRangeRu(month, week) : monthNameRu(month)}
-        </Text>
+        <Text style={{ marginTop: 20, fontSize: 14, color: "#ead9de" }}>{kicker}</Text>
+        <Text style={{ marginTop: 4, fontSize: titleSize, fontWeight: 500, letterSpacing: titleSize * -0.042, lineHeight: 1.1 }}>{title}</Text>
         <View style={{ flexDirection: "row", gap: 22, marginTop: 14 }}>
           <Count value={`${planned}/${days.length}`} label="в плане" />
           <Count value={String(backups)} label="запасных" />
@@ -192,10 +210,43 @@ function FirstPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
         </View>
       </View>
 
-      <View style={{ marginTop: 22, marginHorizontal: 12 }}>
-        {week ? <WeekList days={days} images={images} /> : <Calendar input={input} days={days} images={images} />}
-      </View>
+      <View style={{ marginTop: 22, marginHorizontal: 12 }}>{children}</View>
     </Page>
+  );
+}
+
+/** White button at the top right: one step back. */
+function BackButton({ to, children }: { to: string; children: string }) {
+  return (
+    <Link src={`#${to}`} style={{ textDecoration: "none" }}>
+      <View style={{ height: 40, borderRadius: 20, paddingHorizontal: 16, backgroundColor: "#fff", justifyContent: "center" }}>
+        <Text style={{ fontSize: 13, fontWeight: 500, color: INK }}>‹  {children}</Text>
+      </View>
+    </Link>
+  );
+}
+
+function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan[]; images: PlanPdfImages }) {
+  return (
+    <WinePage id="month" bookmark="Календарь" corner={<Pill color={WINE}>{input.accountLabel}</Pill>} kicker="План публикаций" title={monthNameRu(input.month)} titleSize={54} days={days}>
+      <Calendar days={days} images={images} />
+    </WinePage>
+  );
+}
+
+function WeekPage({ input, week, days, images }: { input: PlanPdfInput; week: PlannedWeek; days: DayPlan[]; images: PlanPdfImages }) {
+  return (
+    <WinePage
+      id={week}
+      bookmark={`${weekName(week)}, ${weekRangeRu(input.month, week)}`}
+      corner={input.week ? <Pill color={WINE}>{input.accountLabel}</Pill> : <BackButton to="month">Весь месяц</BackButton>}
+      kicker={`${weekName(week)} · ${monthTitleRu(input.month)}`}
+      title={weekRangeRu(input.month, week)}
+      titleSize={weekRangeRu(input.month, week).length > 12 ? 36 : 44}
+      days={days}
+    >
+      <WeekList days={days} images={images} />
+    </WinePage>
   );
 }
 
@@ -208,7 +259,7 @@ function Count({ value, label }: { value: string; label: string }) {
 }
 
 /** Month: five columns, a row per week. A planned day shows its cover and jumps to its page. */
-function Calendar({ input, days, images }: { input: PlanPdfInput; days: DayPlan[]; images: PlanPdfImages }) {
+function Calendar({ days, images }: { days: DayPlan[]; images: PlanPdfImages }) {
   const weeks = Array.from(new Set(days.map((item) => item.week)));
   const gap = 7;
   const cardPad = 14;
@@ -224,8 +275,20 @@ function Calendar({ input, days, images }: { input: PlanPdfInput; days: DayPlan[
           </Text>
         ))}
       </View>
-      {weeks.map((week) => (
-        <View key={week} style={{ flexDirection: "row", gap, marginTop: 9 }}>
+      {weeks.map((week) => {
+        const planned = days.some((item) => item.week === week && hasPage(item));
+        const name = <Text style={{ fontSize: 12, fontWeight: 600, color: planned ? WINE : FAINT }}>{weekName(week)}</Text>;
+        return (
+        <View key={week} style={{ marginTop: 10 }}>
+          {planned ? (
+            <Link src={`#${week}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 24, textDecoration: "none" }}>
+              {name}
+              <Arrow size={12} color={WINE} />
+            </Link>
+          ) : (
+            <View style={{ height: 24, justifyContent: "center" }}>{name}</View>
+          )}
+          <View style={{ flexDirection: "row", gap }}>
           {days
             .filter((item) => item.week === week)
             .map((item) => {
@@ -253,9 +316,11 @@ function Calendar({ input, days, images }: { input: PlanPdfInput; days: DayPlan[
                 </View>
               );
             })}
+          </View>
         </View>
-      ))}
-      <Text style={{ marginTop: 13, textAlign: "center", fontSize: 12, color: SOFT }}>Нажмите на обложку, чтобы открыть день</Text>
+        );
+      })}
+      <Text style={{ marginTop: 13, textAlign: "center", fontSize: 12, color: SOFT }}>Нажмите на обложку или на неделю</Text>
     </View>
   );
 }
@@ -301,7 +366,7 @@ function WeekList({ days, images }: { days: DayPlan[]; images: PlanPdfImages }) 
 
 /* ---------- A day ---------- */
 
-function DayPage({ item, images, back }: { item: DayPlan; images: PlanPdfImages; back: string }) {
+function DayPage({ item, images }: { item: DayPlan; images: PlanPdfImages }) {
   const card = item.main;
   const note = card?.notes ? clean(card.notes) : "";
   const title = `${DAY_RU[item.day].long}, ${item.date ? longDateRu(item.date) : ""}`;
@@ -312,11 +377,7 @@ function DayPage({ item, images, back }: { item: DayPlan; images: PlanPdfImages;
           <Text style={{ fontSize: 28, fontWeight: 500, letterSpacing: -1, lineHeight: 1.1 }}>{DAY_RU[item.day].long}</Text>
           <Text style={{ marginTop: 2, fontSize: 15, color: SOFT }}>{item.date ? longDateRu(item.date) : ""}</Text>
         </View>
-        <Link src="#start" style={{ textDecoration: "none" }}>
-          <View style={{ height: 40, borderRadius: 20, paddingHorizontal: 16, backgroundColor: "#fff", justifyContent: "center" }}>
-            <Text style={{ fontSize: 13, fontWeight: 500, color: INK }}>{back}</Text>
-          </View>
-        </Link>
+        <BackButton to={item.week}>{weekName(item.week)}</BackButton>
       </View>
 
       {card ? <MainCard card={card} images={images} id={dayId(item)} /> : null}
@@ -406,12 +467,22 @@ function BackupRow({ card, images }: { card: PlanCard; images: PlanPdfImages }) 
 
 /** A plain function: renderToBuffer wants the <Document> element itself. */
 function planDocument({ input, days, images, title }: { input: PlanPdfInput; days: DayPlan[]; images: PlanPdfImages; title: string }) {
+  // In the month file an empty week has no chapter: it is only in the calendar.
+  const weeks = input.week ? [input.week] : Array.from(new Set(days.filter(hasPage).map((item) => item.week)));
   return (
     <Document title={title} author="NOBÉL" language="ru">
-      <FirstPage input={input} days={days} images={images} />
-      {days.filter(hasPage).map((item) => (
-        <DayPage key={dayId(item)} item={item} images={images} back={input.week ? "Вся неделя" : "Весь месяц"} />
-      ))}
+      {input.week ? null : <MonthPage input={input} days={days} images={images} />}
+      {weeks.map((week) => {
+        const own = days.filter((item) => item.week === week);
+        return (
+          <Fragment key={week}>
+            <WeekPage input={input} week={week} days={own} images={images} />
+            {own.filter(hasPage).map((item) => (
+              <DayPage key={dayId(item)} item={item} images={images} />
+            ))}
+          </Fragment>
+        );
+      })}
     </Document>
   );
 }
