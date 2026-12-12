@@ -2,7 +2,7 @@
 
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { ArrowUp, Search, X } from "lucide-react";
-import { DropboxButton, KindPill, PlanCover, cardLink, cardMeta } from "@/components/plan/plan-ui";
+import { DropboxButton, KindPill, NoLinkPill, PlanCover, cardLink, cardMeta } from "@/components/plan/plan-ui";
 import { isTrashCard, NOT_READY_SLUG, type PlanCard, type PlanKind, type SlotRef } from "@/lib/plan/board";
 import type { ProjectKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -51,10 +51,11 @@ const LibraryItem = memo(function LibraryItem({
         )}
       >
         <PlanCover card={card} className="aspect-[4/5] w-full" imgClassName="group-hover:scale-[1.06]" />
-        {planned || card.kind !== "reel" || card.status_slug === "trial" || isTrashCard(card) ? (
+        {planned || card.kind !== "reel" || card.status_slug === "trial" || isTrashCard(card) || !cardLink(card) ? (
           <div className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
             {planned ? <span className="wine rounded-full px-2 py-0.5 text-[10px] font-medium">в плане</span> : null}
             <KindPill card={card} small />
+            <NoLinkPill card={card} />
             {card.status_slug === NOT_READY_SLUG ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">не готова</span> : null}
             {isTrashCard(card) ? (
               <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink-soft)]">из корзины</span>
@@ -160,6 +161,7 @@ export function PlanLibrary({
             </span>
             {onOpen ? <span className="shrink-0 pr-1 text-[12px] font-medium text-[var(--ink-soft)]">Открыть ›</span> : null}
           </button>
+          {!cardLink(activeCard) ? <p className="mt-2 px-1 text-[12px] leading-snug text-[#b8632a]">Нет ссылки на Dropbox. Добавьте её в карточке, чтобы в PDF появилась кнопка.</p> : null}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {cardLink(activeCard) ? <DropboxButton link={cardLink(activeCard)!} size="md" className="h-9" /> : null}
             {active.pos !== 0 ? (

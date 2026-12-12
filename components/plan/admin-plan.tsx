@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { ArrowLeftRight, ArrowUp, BookOpen, CalendarDays, FileDown, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUp, BookOpen, CalendarDays, FileDown, Link2Off, Plus, Trash2, X } from "lucide-react";
 import { PlanItemViewer } from "@/components/plan/plan-item-viewer";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
@@ -15,6 +15,7 @@ import {
   cardLink,
   HATCH,
   MonthNav,
+  NoLinkPill,
   PdfButton,
   PlanCover,
   PlanHero,
@@ -68,6 +69,8 @@ function placedMessage(slots: Record<string, string>, ref: SlotRef, cardId: stri
   const from = findInWeek(slots, ref, cardId);
   return from ? `Перенесли: ${slotName(from)} → ${slotName(ref)}` : `Поставили: ${slotName(ref)}`;
 }
+
+const noLinkWarning = (card: PlanCard | undefined) => (card && !cardLink(card) ? "У этой карточки нет ссылки на Dropbox" : undefined);
 
 function sameRef(a: SlotRef | null, b: SlotRef) {
   return Boolean(a && slotKey(a) === slotKey(b));
@@ -142,9 +145,10 @@ const Slot = memo(function Slot({
             <PlanCover card={card} className="absolute inset-0 aspect-auto" imgClassName={main ? "group-hover/slot:scale-[1.06]" : undefined} />
             {main ? (
               <>
-                {card.kind !== "reel" ? (
+                {card.kind !== "reel" || !cardLink(card) ? (
                   <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
                     <KindPill card={card} />
+                    <NoLinkPill card={card} />
                     {card.status_slug === "not_ready" ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">не готова</span> : null}
                   </span>
                 ) : null}
@@ -358,8 +362,8 @@ export function AdminPlan({
   }, [active]);
 
   // Latest values for the stable callbacks below (so memoized days do not re-render on every change).
-  const live = useRef({ account, month, active, desktop, current });
-  live.current = { account, month, active, desktop, current };
+  const live = useRef({ account, month, active, desktop, current, cards });
+  live.current = { account, month, active, desktop, current, cards };
 
   // On a computer the first empty main slot is selected, so you can fill a week by clicking cards in a row.
   const autoSelect = useCallback(() => {
@@ -380,7 +384,7 @@ export function AdminPlan({
         toast.push({ title: "Сначала выберите день в плане" });
         return;
       }
-      const next = editor.set(ref, cardId, placedMessage(editor.slotsRef.current, ref, cardId));
+      const next = editor.set(ref, cardId, placedMessage(editor.slotsRef.current, ref, cardId), noLinkWarning(live.current.cards[cardId]));
       if (!live.current.desktop) {
         setActive(null);
         return;
@@ -408,7 +412,7 @@ export function AdminPlan({
         try {
           const data = JSON.parse(payload) as { card?: string; slot?: string };
           if (data.card) {
-            editor.set(ref, data.card, placedMessage(editor.slotsRef.current, ref, data.card));
+            editor.set(ref, data.card, placedMessage(editor.slotsRef.current, ref, data.card), noLinkWarning(live.current.cards[data.card]));
           } else if (data.slot && data.slot !== slotKey(ref)) {
             editor.move(parseSlotKey(data.slot), ref, "Переставили");
           }
@@ -427,6 +431,15 @@ export function AdminPlan({
     setActive(ref);
     if (live.current.desktop) document.getElementById(`week-${ref.week}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [autoSelect]);
+
+  // Days ahead whose main card has no link: said here, before the PDF is downloaded, so the PDF itself stays clean.
+  const withoutLink = weeks
+    .flatMap((week) => plannerDayOrder.map((day): SlotRef => ({ account, month, week, day, pos: 0 })))
+    .filter((ref) => {
+      const card = cardAt(ref);
+      const date = slotDate(ref);
+      return card && !card.published_at && !cardLink(card) && date && toIsoDate(date) >= today;
+    });
 
   const activeCard = active ? cardAt(active) : null;
   // The phone sheet keeps its last title while it slides away.
@@ -502,6 +515,34 @@ export function AdminPlan({
             </span>
           </div>
         </header>
+
+        {withoutLink.length ? (
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-[#fbeee2] px-4 py-3 text-[#7d3f16] [animation:fadeUp_.4s_var(--ease)_both] sm:mt-6">
+            <span className="inline-flex items-center gap-2 text-[14px] font-medium">
+              <Link2Off className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+              Нет ссылки на Dropbox
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              {withoutLink.map((ref) => {
+                const date = slotDate(ref);
+                return (
+                  <button
+                    key={slotKey(ref)}
+                    type="button"
+                    onClick={() => {
+                      setActive(ref);
+                      if (desktop) document.getElementById(`week-${ref.week}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    title={cardAt(ref)?.title}
+                    className="h-9 rounded-full bg-white/80 px-3 text-[13px] font-medium transition hover:bg-white active:scale-95"
+                  >
+                    {DAY_RU[ref.day].short}, {date ? shortDateRu(date) : ""}
+                  </button>
+                );
+              })}
+            </span>
+          </div>
+        ) : null}
 
         <div className="mt-6 sm:mt-8">
           <PlanStats stats={stats} pattern={pattern} onFree={fillFree} />

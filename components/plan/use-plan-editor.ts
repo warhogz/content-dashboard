@@ -22,7 +22,7 @@ export function usePlanEditor(initial: PlanSlots) {
   const previewNoticeShown = useRef(false);
 
   const commit = useCallback(
-    (next: PlanSlots, save: () => Promise<PlanActionResult>, success: string) => {
+    (next: PlanSlots, save: () => Promise<PlanActionResult>, success: string, warning?: string) => {
       const before = slotsRef.current;
       if (next === before) return;
       slotsRef.current = next;
@@ -44,7 +44,7 @@ export function usePlanEditor(initial: PlanSlots) {
       save()
         .then((result) => {
           if (result.ok) {
-            toast.push({ title: success });
+            toast.push({ title: success, description: warning });
           } else if (result.preview) {
             if (!previewNoticeShown.current) toast.push({ title: "Локальный просмотр", description: result.message });
             previewNoticeShown.current = true;
@@ -60,10 +60,10 @@ export function usePlanEditor(initial: PlanSlots) {
 
   const actions = useMemo(
     () => ({
-      set(ref: SlotRef, cardId: string | null, success: string) {
+      set(ref: SlotRef, cardId: string | null, success: string, warning?: string) {
         if ((slotsRef.current[slotKey(ref)] || null) === cardId) return slotsRef.current;
         const next = applySet(slotsRef.current, ref, cardId);
-        commit(next, () => setPlanSlotAction(input(ref), cardId), success);
+        commit(next, () => setPlanSlotAction(input(ref), cardId), success, warning);
         return next;
       },
       move(from: SlotRef, to: SlotRef, success: string) {

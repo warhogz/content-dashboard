@@ -513,6 +513,12 @@ export function cardLink(card: PlanCard | null | undefined) {
   return /^https?:\/\//i.test(link) ? link : null;
 }
 
+/** «нет ссылки»: a card that has nothing to open. Shown on the site only, never in the PDF. */
+export function NoLinkPill({ card }: { card: PlanCard }) {
+  if (cardLink(card)) return null;
+  return <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">нет ссылки</span>;
+}
+
 export function isDropboxLink(link: string) {
   return /(^|\.)dropbox\.com\//i.test(link.replace(/^https?:\/\//i, ""));
 }

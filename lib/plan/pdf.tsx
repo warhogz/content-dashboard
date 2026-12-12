@@ -2,16 +2,17 @@ import path from "node:path";
 import { Fragment, type ReactNode } from "react";
 import { Defs, Document, Font, Image, LinearGradient, Link, Page, Path, Rect, renderToBuffer, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import { slotKey, visibleWeeks, type PlanCard, type PlanSlots, type SlotPos } from "@/lib/plan/board";
-import { DAY_RU, longDateRu, monthNameRu, monthTitleRu, planDate, plannerDayOrder, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
+import { DAY_RU, longDateRu, monthNameRu, monthTitleRu, planDate, plannerDayOrder, weekRangeRu } from "@/lib/plan/dates";
 import { cleanRefUrl } from "@/lib/reels";
 import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 
 /*
   The plan as a PDF made for phones: pages are as wide as a phone (390) and as tall as what is on them.
-  Month file: the overview (next up, what needs attention, weeks with covers and titles), then every week as a chapter — its list of days, then a page per planned day.
+  Month file: the overview (weeks with covers and titles), then every week as a chapter — its list of days, then a page per planned day.
   Week file: just that chapter. Buttons at the top lead one step back: day → week → month.
   A day page: big clean cover, title, «Открыть в Dropbox», REF, backups.
   No statuses anywhere (готов, пробный, выложен): what stands in the plan is ready — the owner's rule.
+  No service remarks either (notes from the card, «нет ссылки»): those warnings live on the Plan page.
   Built on the server (app/api/plan/pdf), so it looks the same from an iPhone and from a computer.
 */
 
@@ -99,8 +100,6 @@ const narrow = (title: string) =>
     .split(" ")
     .map((word) => (word.length > 10 ? `${word.slice(0, 8)}…` : word))
     .join(" ");
-
-const noLink = (card: PlanCard) => !webLink(card.link);
 
 function plural(count: number, one: string, few: string, many: string) {
   const tens = count % 100;
@@ -257,9 +256,6 @@ function BackButton({ to, children }: { to: string; children: string }) {
 
 function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan[]; images: PlanPdfImages }) {
   const weeks = Array.from(new Set(days.map((item) => item.week)));
-  const ahead = days.filter((item): item is DayPlan & { main: PlanCard } => Boolean(item.main && !item.main.published_at && item.date && toIsoDate(item.date) >= input.today));
-  const next = ahead[0];
-  const problems = ahead.filter((item) => noLink(item.main));
   const [year, month, day] = input.today.split("-").map(Number);
 
   return (
@@ -274,8 +270,6 @@ function MonthPage({ input, days, images }: { input: PlanPdfInput; days: DayPlan
       extra={<MonthBar weeks={weeks} days={days} />}
     >
       <View style={{ gap: 8 }}>
-        {next ? <NextUp item={next} card={next.main} images={images} /> : null}
-        {problems.length ? <Attention items={problems} /> : null}
         {weeks.map((week) => {
           const own = days.filter((item) => item.week === week);
           return own.some(hasPage) ? <WeekCard key={week} month={input.month} week={week} days={own} images={images} /> : <EmptyWeek key={week} month={input.month} week={week} />;
@@ -304,72 +298,6 @@ function MonthBar({ weeks, days }: { weeks: PlannedWeek[]; days: DayPlan[] }) {
             ))}
         </View>
       ))}
-    </View>
-  );
-}
-
-/** The nearest publication, with its Dropbox button right here. */
-function NextUp({ item, card, images }: { item: DayPlan; card: PlanCard; images: PlanPdfImages }) {
-  const link = webLink(card.link);
-  const ref = refLink(card);
-  const to = `#${dayId(item)}`;
-  return (
-    <View style={{ backgroundColor: "#fff", borderRadius: 30, padding: 12, flexDirection: "row", gap: 14 }}>
-      <Link src={to} style={{ width: 116, height: 145 }}>
-        <Thumb card={card} images={images} width={116} height={145} radius={20} />
-      </Link>
-      <View style={{ flex: 1, justifyContent: "space-between", paddingTop: 4 }}>
-        <Link src={to} style={{ textDecoration: "none", color: INK }}>
-          <Text style={{ fontSize: 13, fontWeight: 600, color: WINE }}>
-            Ближайшая · {DAY_RU[item.day].short}, {item.date ? longDateRu(item.date) : ""}
-          </Text>
-          <Text style={{ marginTop: 4, width: 200, fontSize: 20, fontWeight: 600, letterSpacing: -0.6, lineHeight: 1.15, maxLines: 2, textOverflow: "ellipsis" }}>{clean(card.title)}</Text>
-          <Text style={{ marginTop: 3, fontSize: 13, color: SOFT }}>
-            {kindName(card)}
-          </Text>
-        </Link>
-        <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-          {link ? (
-            <Link src={link} style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: BLUE, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, textDecoration: "none" }}>
-              {isDropbox(link) ? <DropboxMark size={17} /> : null}
-              <Text style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>{isDropbox(link) ? "Dropbox" : "Открыть"}</Text>
-            </Link>
-          ) : (
-            <Link src={to} style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: BG, alignItems: "center", justifyContent: "center", textDecoration: "none" }}>
-              <Text style={{ fontSize: 14, fontWeight: 500, color: INK }}>Открыть день</Text>
-            </Link>
-          )}
-          {ref ? (
-            <Link src={ref} style={{ width: 62, height: 44, borderRadius: 22, backgroundColor: INK, alignItems: "center", justifyContent: "center", textDecoration: "none" }}>
-              <Text style={{ fontSize: 14, fontWeight: 600, color: "#fff" }}>REF</Text>
-            </Link>
-          ) : null}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-/** Planned days ahead without a Dropbox link. All have one — no block. */
-function Attention({ items }: { items: (DayPlan & { main: PlanCard })[] }) {
-  const shown = items.slice(0, 4);
-  return (
-    <View style={{ backgroundColor: "#fbeee2", borderRadius: 26, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
-      <Text style={{ fontSize: 16, fontWeight: 600, letterSpacing: -0.3, color: "#7d3f16" }}>
-        Нет ссылки на Dropbox: {items.length} {plural(items.length, "день", "дня", "дней")}
-      </Text>
-      {shown.map((item, index) => (
-        <Link key={dayId(item)} src={`#${dayId(item)}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46, borderTopWidth: index ? 1 : 0, borderTopColor: "#f0dcc9", textDecoration: "none", color: INK }}>
-          <Text style={{ width: 40, fontSize: 14, fontWeight: 600 }}>
-            {DAY_RU[item.day].short} {item.date?.getDate()}
-          </Text>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: 500, maxLines: 1, textOverflow: "ellipsis" }}>{clean(item.main.title)}</Text>
-          </View>
-          <Chevron size={15} color="#9a5422" />
-        </Link>
-      ))}
-      {items.length > shown.length ? <Text style={{ fontSize: 13, color: "#9a5422", paddingBottom: 8 }}>И ещё {items.length - shown.length}: смотрите в неделях ниже</Text> : null}
     </View>
   );
 }
@@ -516,7 +444,6 @@ function WeekList({ days, images }: { days: DayPlan[]; images: PlanPdfImages }) 
 
 function DayPage({ item, images }: { item: DayPlan; images: PlanPdfImages }) {
   const card = item.main;
-  const note = card?.notes ? clean(card.notes) : "";
   const title = `${DAY_RU[item.day].long}, ${item.date ? longDateRu(item.date) : ""}`;
   return (
     <Page size={PAGE_SIZE} wrap={false} bookmark={title} style={{ fontFamily: "Inter", backgroundColor: BG, color: INK, paddingHorizontal: PAD, paddingBottom: 28 }}>
@@ -529,12 +456,6 @@ function DayPage({ item, images }: { item: DayPlan; images: PlanPdfImages }) {
       </View>
 
       {card ? <MainCard card={card} images={images} id={dayId(item)} /> : null}
-
-      {note ? (
-        <View style={{ marginTop: 10, borderRadius: 20, backgroundColor: "#fff", paddingHorizontal: 16, paddingVertical: 12 }}>
-          <Text style={{ fontSize: 14, lineHeight: 1.4, color: INK }}>{note}</Text>
-        </View>
-      ) : null}
 
       {item.backups.length ? (
         <View style={{ marginTop: 18 }}>
@@ -585,11 +506,7 @@ function MainCard({ card, images, id }: { card: PlanCard; images: PlanPdfImages;
             </Link>
           ) : null}
         </View>
-      ) : (
-        <View style={{ marginTop: 16, height: 56, borderRadius: 28, backgroundColor: "#e8e3df", alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 14, color: SOFT }}>Ссылки на Dropbox пока нет</Text>
-        </View>
-      )}
+      ) : null}
     </View>
   );
 }
