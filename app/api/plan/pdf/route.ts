@@ -3,6 +3,7 @@ import { isValidMonthKey, plannerWeekOrder } from "@/lib/plan/dates";
 import { planPdfDays, planPdfTitle, renderPlanPdf, type PlanPdfInput } from "@/lib/plan/pdf";
 import { loadPlanPdfCovers } from "@/lib/plan/pdf-covers.server";
 import { getPlanSnapshot } from "@/lib/supabase/planner-data";
+import { todayIso } from "@/lib/time";
 import { serverTimeZone } from "@/lib/time.server";
 import type { PlannedWeek, ProjectKey } from "@/lib/types";
 
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
   try {
     await serverTimeZone();
     const { slots, cards } = await getPlanSnapshot({ withLibrary: false });
-    const input: PlanPdfInput = { account, accountLabel: account === "mena" ? "Mena" : "LA", month, week: (weekParam as PlannedWeek) || null, slots, cards };
+    const input: PlanPdfInput = { account, accountLabel: account === "mena" ? "Mena" : "LA", month, week: (weekParam as PlannedWeek) || null, slots, cards, today: todayIso(), siteUrl: `${request.nextUrl.origin}/plan?month=${month}` };
 
     const wanted = new Map<string, { id: string; link: string | null; big: boolean }>();
     for (const day of planPdfDays(input)) {
