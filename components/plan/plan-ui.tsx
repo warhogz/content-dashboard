@@ -314,7 +314,7 @@ export function PlanStats({ stats, pattern, onFree }: { stats: PlanStatsValue; p
   const perWeek = plannerDayOrder.length;
   for (let index = 0; index < pattern.length; index += perWeek) weeks.push(pattern.slice(index, index + perWeek));
   const share = stats.total ? stats.planned / stats.total : 0;
-  const backupShare = stats.total ? Math.min(1, stats.backups / (stats.total * 2)) : 0;
+  const backupShare = stats.total ? Math.min(1, stats.backups / stats.total) : 0;
 
   const freeBody = (
     <>

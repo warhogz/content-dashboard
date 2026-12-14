@@ -4,7 +4,8 @@ import { ARCHIVE_STATUS_SLUG, type CarouselRow, type PlannedDay, type PlannedWee
 
 /*
   Client-side model of the plan. Every slot of the plan is addressed by a string key
-  "account|2026-12|week_2|tuesday|0" where the last part is 0 for the main reel and 1–2 for alternatives.
+  "account|2026-12|week_2|tuesday|0" where the last part is 0 for the main reel and 1 for the backup.
+  2 is a second backup: older days still have it and keep it, but a new one cannot be put there.
   It mirrors plan_weeks + plan_entries one to one (role main ⇔ position 0).
 */
 

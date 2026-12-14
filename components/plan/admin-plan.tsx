@@ -62,7 +62,7 @@ type BoardApi = {
 function slotName(ref: SlotRef) {
   const date = slotDate(ref);
   const day = `${DAY_RU[ref.day].short}, ${date ? shortDateRu(date) : ""}`;
-  return ref.pos === 0 ? `${day} · главный` : `${day} · запасной ${ref.pos}`;
+  return `${day} · ${ref.pos === 0 ? "главный" : ref.pos === 1 ? "запасной" : "второй запасной"}`;
 }
 
 /** Toast text for putting a card into a slot: says so when it moved from another day of the week. */
@@ -106,7 +106,7 @@ const Slot = memo(function Slot({
   const accepts = (event: DragEvent) => event.dataTransfer.types.includes(PLAN_DND_TYPE);
 
   return (
-    <div className={cn("group/slot relative", main ? "w-full" : "w-10 shrink-0 sm:w-11")}>
+    <div className={cn("group/slot relative", main ? "w-full" : "w-10 min-w-0 sm:w-12 lg:w-16 2xl:w-[72px]")}>
       <button
         type="button"
         // A filled slot opens the card (as on the Reels page); an empty one picks the place to fill.
@@ -132,7 +132,7 @@ const Slot = memo(function Slot({
         className={cn(
           "relative block w-full overflow-hidden transition-[transform,box-shadow,outline-color] duration-500 [transition-timing-function:var(--spring)] active:scale-[.96]",
           compact && main && !card ? "h-24 sm:aspect-[4/5] sm:h-auto" : "aspect-[4/5]",
-          main ? "rounded-[20px]" : "rounded-[10px]",
+          main ? "rounded-[20px]" : "rounded-[10px] lg:rounded-[14px]",
           card ? (main ? "shadow-[var(--shadow-1)] hover:-translate-y-1 hover:shadow-[var(--shadow-2)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.9),0_4px_10px_-4px_rgba(18,17,19,.3)]") : HATCH,
           !card && "hover:border-[rgba(18,17,19,.3)] hover:bg-white/50",
           today && main && !active && "outline outline-2 outline-offset-[3px] outline-[var(--wine-2)]",
@@ -162,11 +162,11 @@ const Slot = memo(function Slot({
             <span
               className={cn(
                 "grid place-items-center rounded-full transition-[transform,background,color] duration-500 [transition-timing-function:var(--spring)]",
-                main ? "h-9 w-9 bg-white/0 group-hover/slot:scale-110 group-hover/slot:bg-white group-hover/slot:text-[var(--ink)] group-hover/slot:shadow-[var(--shadow-1)]" : "h-5 w-5",
+                main ? "h-9 w-9 bg-white/0 group-hover/slot:scale-110 group-hover/slot:bg-white group-hover/slot:text-[var(--ink)] group-hover/slot:shadow-[var(--shadow-1)]" : "h-5 w-5 lg:h-7 lg:w-7",
                 active && main && "wine scale-110 text-white"
               )}
             >
-              <Plus className={main ? "h-[18px] w-[18px]" : "h-3.5 w-3.5"} strokeWidth={main ? 1.8 : 2} />
+              <Plus className={main ? "h-[18px] w-[18px]" : "h-3.5 w-3.5 lg:h-4 lg:w-4"} strokeWidth={main ? 1.8 : 2} />
             </span>
             {main ? <span className="text-[12px]">{active ? "выберите ролик" : "свободно"}</span> : null}
           </span>
@@ -232,7 +232,7 @@ function HoverAction({ label, onClick, icon, small }: { label: string; onClick: 
       onClick={onClick}
       className={cn(
         "frost grid place-items-center rounded-full text-[var(--ink)] transition-[transform,background,color] duration-300 [transition-timing-function:var(--spring)] [animation:fadeUp_.25s_var(--ease)_both] hover:scale-110 hover:bg-[var(--ink)] hover:text-white",
-        small ? "h-5 w-5" : "h-7 w-7"
+        small ? "h-6 w-6" : "h-7 w-7"
       )}
     >
       {icon}
@@ -240,7 +240,7 @@ function HoverAction({ label, onClick, icon, small }: { label: string; onClick: 
   );
 }
 
-/* ---------- A day: main slot + two alternatives ---------- */
+/* ---------- A day: main slot + one backup ---------- */
 
 const Day = memo(function Day({
   account,
@@ -276,10 +276,20 @@ const Day = memo(function Day({
     <div className={cn("min-w-0", iso && iso < today && "opacity-70 transition-opacity hover:opacity-100")}>
       <DayLabel short={DAY_RU[day].short} date={date ? shortDateRu(date) : ""} today={isToday} />
       <Slot slot={ref(0)} card={main} active={activePos === 0} today={isToday} compact={compact} api={api} />
-      <div className={cn("mt-2 items-center gap-1.5 px-0.5", compact ? "hidden sm:flex" : "flex")}>
+      <div className={cn("mt-2 items-center gap-2 px-0.5", compact ? "hidden sm:flex" : "flex")}>
         <Slot slot={ref(1)} card={alt1} active={activePos === 1} today={false} api={api} />
-        <Slot slot={ref(2)} card={alt2} active={activePos === 2} today={false} api={api} />
-        <span className="ml-0.5 min-w-0 truncate text-[11px] leading-tight text-[var(--ink-faint)] lg:hidden xl:inline">запасные</span>
+        {/* A second backup from before stays where it stands; an empty place for it is never offered. */}
+        {alt2 ? <Slot slot={ref(2)} card={alt2} active={activePos === 2} today={false} api={api} /> : null}
+        {alt2 ? null : (
+          <span className="min-w-0 flex-1 text-[11px] leading-[1.25] text-[var(--ink-faint)] lg:hidden xl:block">
+            <span className="block truncate">запасной</span>
+            {alt1 ? (
+              <span title={alt1.title} className="mt-0.5 line-clamp-2 break-words text-[var(--ink-soft)] xl:line-clamp-3 2xl:text-[12px]">
+                {alt1.title}
+              </span>
+            ) : null}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -326,6 +336,11 @@ export function AdminPlan({
     if (active) setLastActive(active);
   }, [active]);
 
+  // The second backup left its place: that place is gone, so it cannot stay selected.
+  useEffect(() => {
+    if (active?.pos === 2 && !slots[slotKey(active)]) setActive(null);
+  }, [active, slots]);
+
   // Latest values for the stable callbacks below (so memoized days do not re-render on every change).
   const live = useRef({ account, month, active, desktop, current, cards });
   live.current = { account, month, active, desktop, current, cards };
@@ -354,12 +369,8 @@ export function AdminPlan({
         setActive(null);
         return;
       }
-      if (ref.pos === 0) {
-        setActive(firstEmptySlot(next, monthSlotOrder(next, ref.account, ref.month, 0), ref));
-      } else {
-        const other = { ...ref, pos: (ref.pos === 1 ? 2 : 1) as SlotPos };
-        setActive(next[slotKey(other)] ? ref : other);
-      }
+      // The next free place of the same sort: main after main, backup after backup.
+      setActive(ref.pos === 2 ? null : firstEmptySlot(next, monthSlotOrder(next, ref.account, ref.month, ref.pos), ref));
     },
     [editor, toast]
   );

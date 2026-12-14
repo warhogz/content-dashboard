@@ -114,6 +114,9 @@ async function findEntry(supabase: Writer, weekId: string, slot: PlanSlotInput) 
   return data as Entry | null;
 }
 
+/** One backup a day. A second one from before can be moved, replaced or removed, but a new one is not added. */
+const ONE_BACKUP = "На день теперь один запасной. Обнови страницу";
+
 async function deleteWhere(supabase: Writer, column: "id" | "plan_week_id", value: string, itemId?: string) {
   let query = supabase.from("plan_entries").delete().eq(column, value);
   if (itemId) {
@@ -157,6 +160,7 @@ export async function setPlanSlotAction(slot: PlanSlotInput, cardId: string | nu
       return;
     }
     if (current && itemOf(current) === cardId) return;
+    if (!current && slot.pos === 2) throw new Error(ONE_BACKUP);
 
     // One card per week: drop its other usage in this week first.
     await deleteWhere(supabase, "plan_week_id", weekId, cardId);
@@ -188,6 +192,7 @@ export async function movePlanSlotAction(from: PlanSlotInput, to: PlanSlotInput)
     if (!moving) throw new Error("Слот уже пуст");
     const other = await findEntry(supabase, toWeekId, to);
     if (other?.id === moving.id) return;
+    if (!other && to.pos === 2) throw new Error(ONE_BACKUP);
 
     await deleteWhere(supabase, "id", moving.id);
     if (other) await deleteWhere(supabase, "id", other.id);
