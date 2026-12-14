@@ -22,7 +22,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-// A4 sheets with the picked reels: cover, title, facts, links and notes. Opens the print dialog,
+// A4 sheets with the picked reels: cover, title, facts and links. Opens the print dialog,
 // where "Save as PDF" makes the file (on a phone: Share → Save to Files).
 export function ReelsPrint({ cards, statuses, types, account }: { cards: ContentCard[]; statuses: StatusRow[]; types: CardTypeRow[]; account: ProjectKey }) {
   const router = useRouter();
@@ -157,7 +157,6 @@ export function ReelsPrint({ cards, statuses, types, account }: { cards: Content
                   <Fact label={state === "trash" ? "В корзине с" : "В статусе с"} value={shortDate(stateDate(card))} />
                 </div>
 
-                {card.notes ? <p className="mt-[4mm] line-clamp-4 whitespace-pre-wrap text-[9.5pt] leading-[1.45] text-[#3d3a3c]">{card.notes}</p> : null}
 
                 <div className="mt-auto space-y-[1.2mm] pt-[4mm] text-[8.5pt]">
                   {card.link ? (

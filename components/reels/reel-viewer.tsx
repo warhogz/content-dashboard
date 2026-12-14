@@ -313,7 +313,8 @@ export function ReelViewer({
             <Info label={card.room_zone ? "Зона" : "Формат"} value={card.room_zone || formatLabel(type) || "—"} />
           </div>
 
-          {card.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{card.notes}</p> : null}
+          {/* Working notes are for those who edit, not for everyone who opens the site. */}
+          {editable && card.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{card.notes}</p> : null}
 
           <div className="mt-4 grid gap-2 pt-1 sm:mt-auto sm:grid-cols-2 sm:pt-5">
             {published ? shots : null}

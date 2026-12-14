@@ -221,7 +221,8 @@ export function CarouselViewer({
             <Info label="Опубликована" value={formatShortDate(carousel.published_at)} />
           </div>
 
-          {carousel.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{carousel.notes}</p> : null}
+          {/* Working notes are for those who edit, not for everyone who opens the site. */}
+          {store.editable && carousel.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{carousel.notes}</p> : null}
 
           {isPublished ? shots : null}
 

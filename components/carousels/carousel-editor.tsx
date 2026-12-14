@@ -228,7 +228,7 @@ export function CarouselEditor({ carousel, onClose }: { carousel: CarouselRow | 
           </FormBlock>
 
           <FormBlock title="Заметки">
-            <textarea className="field !text-[16px] sm:!text-[15px]" value={draft.notes} onChange={(event) => set("notes", event.target.value)} placeholder="Правки, идеи…" />
+            <textarea className="field !text-[16px] sm:!text-[15px]" value={draft.notes} onChange={(event) => set("notes", event.target.value)} placeholder="Видно только в режиме правки" />
           </FormBlock>
         </div>
       </form>

@@ -21,7 +21,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-// A4 sheets with the picked carousels: cover, status, marks, facts, notes, links and the all-slides picture.
+// A4 sheets with the picked carousels: cover, status, marks, facts, links and the all-slides picture.
 // Opens the print dialog, where "Save as PDF" makes the file (on a phone: Share → Save to Files).
 export function CarouselsPrint({ carousels, statuses, account }: { carousels: CarouselRow[]; statuses: CarouselStatusRow[]; account: ProjectKey }) {
   const router = useRouter();
@@ -181,7 +181,6 @@ export function CarouselsPrint({ carousels, statuses, account }: { carousels: Ca
                     <Fact label="Опубликована" value={formatShortDate(carousel.published_at)} />
                   </div>
 
-                  {carousel.notes ? <p className="mt-[4mm] line-clamp-4 whitespace-pre-wrap text-[9.5pt] leading-[1.45] text-[#3d3a3c]">{carousel.notes}</p> : null}
 
                   {links.length ? (
                     <div className="mt-auto space-y-[1.2mm] pt-[4mm] text-[8.5pt]">

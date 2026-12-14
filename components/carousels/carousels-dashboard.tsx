@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { calendarDay, todayDate } from "@/lib/time";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowUpRight, ChevronDown, CircleCheck, ClipboardCopy, FileDown, Flame, GalleryHorizontalEnd, Layers, LayoutGrid, ListFilter, Plus, Search, Send, Settings2, Table2, X } from "lucide-react";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { Atmosphere } from "@/components/atmosphere";
@@ -17,6 +17,7 @@ import { FeedPostsSection, type FeedPostsData } from "@/components/carousels/fee
 import { useToast } from "@/components/ui/toast";
 import { CAROUSEL_FLAGS, CAROUSEL_SLUG, customFlags, flagMeta, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags, plural } from "@/lib/carousels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
+import { ACCOUNT_PARAM, accountToParam } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
@@ -36,6 +37,7 @@ import { CarouselFlag, CarouselRow, CarouselStatusRow } from "@/lib/types";
 
 type ViewMode = "board" | "table";
 const VIEW_KEY = "carousels-view";
+const STATUS_PARAM = "status";
 
 const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -154,7 +156,22 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const [view, setView] = useState<ViewMode>("board");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
-  const [statusFilter, setStatusFilter] = useState("");
+  // The picked status lives in the address (/carousels?status=ready), so it can be sent as a link.
+  const statusParam = useSearchParams().get(STATUS_PARAM);
+  const statusFilter = (statusParam && statuses.find((status) => status.slug === statusParam || status.id === statusParam)?.id) || "";
+  const setStatusFilter = useCallback(
+    (id: string) => {
+      const url = new URL(window.location.href);
+      if (id) {
+        url.searchParams.set(STATUS_PARAM, statuses.find((status) => status.id === id)?.slug || id);
+        url.searchParams.set(ACCOUNT_PARAM, accountToParam(account));
+      } else {
+        url.searchParams.delete(STATUS_PARAM);
+      }
+      window.history.replaceState(null, "", url);
+    },
+    [statuses, account]
+  );
   const [flagFilter, setFlagFilter] = useState<CarouselFlag | "any" | "">("");
   const [projectFilter, setProjectFilter] = useState("");
   const [showPublished, setShowPublished] = useState(false);

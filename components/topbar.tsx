@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
-import { CalendarDays, Check, Clapperboard, GalleryHorizontalEnd, Megaphone, Newspaper, PenLine, Users } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CalendarDays, Check, Clapperboard, GalleryHorizontalEnd, LoaderCircle, Megaphone, Newspaper, PenLine, Users } from "lucide-react";
 import { AccountSwitch } from "@/components/account-context";
+import { usePageLoading } from "@/lib/page-loading";
+import { isPlanWeekPath, publicPath, reelSectionOf } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: typeof Clapperboard };
@@ -30,23 +32,71 @@ const TABS = [
 // Sections that have both a view mode and an edit mode (/admin/...).
 const EDITABLE = ["/", "/carousels", "/plan", "/bloggers", "/press"];
 
-function publicPath(pathname: string) {
-  if (pathname === "/admin") return "/";
-  if (pathname.startsWith("/admin/")) return pathname.slice("/admin".length);
-  return pathname;
+/** The menu item an address belongs to: /trial is a part of «Рилс». */
+function menuSection(pathname: string) {
+  return reelSectionOf(pathname) ? "/" : publicPath(pathname);
 }
 
 function adminPath(section: string) {
   return section === "/" ? "/admin" : `/admin${section}`;
 }
 
+/**
+ * The address of a page that was tapped and is not here yet. The menu moves to it at once,
+ * and tapping the same thing again while it loads does nothing.
+ */
+function usePendingPath(pathname: string) {
+  const [pending, setPending] = useState<string | null>(null);
+  const live = useRef({ pathname, pending });
+  live.current = { pathname, pending };
+  const clear = useCallback(() => setPending(null), []);
+
+  useEffect(clear, [pathname, clear]);
+  useEffect(() => {
+    if (!pending) return;
+    // No answer for a long time (no connection): let the person tap again.
+    const timer = window.setTimeout(clear, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [pending, clear]);
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download") || link.origin !== window.location.origin) return;
+      const path = link.pathname;
+      if (path === live.current.pathname || path.startsWith("/api/")) return;
+      if (path === live.current.pending) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      live.current.pending = path;
+      // After the click is over: a menu redrawn in the middle of it loses the tapped icon, and the browser then reloads the whole site.
+      window.setTimeout(() => setPending(live.current.pathname === path ? null : path), 0);
+    };
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("pageshow", clear);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("pageshow", clear);
+    };
+  }, [clear]);
+
+  return pending;
+}
+
 export function Topbar() {
   const pathname = usePathname() || "/";
+  const pending = usePendingPath(pathname);
+  const skeleton = usePageLoading();
+  const busy = Boolean(pending) || skeleton;
   const navRef = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
 
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
-  const section = publicPath(pathname);
+  const section = menuSection(pending ?? pathname);
+  const here = publicPath(pathname);
 
   // Black pill that slides to the active section.
   useLayoutEffect(() => {
@@ -60,7 +110,7 @@ export function Topbar() {
     return () => window.removeEventListener("resize", measure);
   }, [section]);
 
-  if (pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname.startsWith("/print")) return null;
+  if (pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname.startsWith("/print") || isPlanWeekPath(pathname)) return <NavLine on={busy} />;
 
   const isContent = CONTENT.some((item) => item.href === section);
   const isAds = ADS.some((item) => item.href === section);
@@ -69,7 +119,7 @@ export function Topbar() {
 
   const editLink = canEdit ? (
     <Link
-      href={isAdmin ? section : adminPath(section)}
+      href={isAdmin ? here : adminPath(here)}
       className={cn(
         "inline-flex h-11 items-center gap-2 rounded-full text-[14px] font-medium transition-all duration-300",
         isAdmin ? "wine px-4" : "w-11 justify-center bg-white shadow-[0_1px_2px_rgba(18,17,19,.06)] hover:scale-105"
@@ -84,6 +134,7 @@ export function Topbar() {
 
   return (
     <>
+      <NavLine on={busy} />
       <header className="no-print relative z-40 pt-[max(12px,env(safe-area-inset-top))] md:sticky md:top-0 md:pt-4">
         <div className="page-shell">
           <div className="rv flex h-14 items-center gap-3 rounded-full pl-4 pr-1.5 glass glass-clear noise md:h-16 md:pl-5 md:pr-2">
@@ -100,11 +151,11 @@ export function Topbar() {
                 />
               ) : null}
               {CONTENT.map((item) => (
-                <NavPill key={item.href} item={item} active={item.href === section} href={href(item.href)} />
+                <NavPill key={item.href} item={item} active={item.href === section} busy={busy && item.href === section} href={href(item.href)} />
               ))}
               <span className="mx-1.5 h-5 w-px bg-[var(--hair-strong)]" />
               {ADS.map((item) => (
-                <NavPill key={item.href} item={item} active={item.href === section} href={href(item.href)} />
+                <NavPill key={item.href} item={item} active={item.href === section} busy={busy && item.href === section} href={href(item.href)} />
               ))}
             </nav>
 
@@ -134,17 +185,18 @@ export function Topbar() {
         <div className="glass noise mx-auto flex h-16 max-w-md items-center justify-between gap-1 rounded-full p-1.5">
           {TABS.map((tab) => {
             const active = tab.match.includes(section);
-            const Icon = tab.icon;
+            const Icon = active && busy ? LoaderCircle : tab.icon;
             return (
               <Link
                 key={tab.href}
                 href={href(tab.href)}
                 className={cn(
                   "flex h-full items-center justify-center gap-2 rounded-full text-[13px] font-medium transition-all duration-500 [transition-timing-function:var(--spring)]",
+                  "active:scale-95",
                   active ? "flex-[1.7] bg-[var(--ink)] text-white shadow-[0_6px_16px_-6px_rgba(18,17,19,.6)]" : "flex-1 text-[var(--ink-soft)]"
                 )}
               >
-                <Icon className="h-[21px] w-[21px] shrink-0" strokeWidth={1.6} />
+                <Icon className={cn("h-[21px] w-[21px] shrink-0", active && busy && "animate-spin")} strokeWidth={active && busy ? 2 : 1.6} />
                 {active ? <span className="truncate">{tab.label}</span> : <span className="sr-only">{tab.label}</span>}
               </Link>
             );
@@ -155,19 +207,26 @@ export function Topbar() {
   );
 }
 
-function NavPill({ item, active, href }: { item: NavItem; active: boolean; href: string }) {
-  const Icon = item.icon;
+/** A thin burgundy line at the very top while a page is on its way. */
+function NavLine({ on }: { on: boolean }) {
+  return <div className="nav-line no-print" data-on={on} aria-hidden />;
+}
+
+function NavPill({ item, active, busy, href }: { item: NavItem; active: boolean; busy: boolean; href: string }) {
+  const Icon = busy ? LoaderCircle : item.icon;
   return (
     <Link
       href={href}
       data-active={active}
+      title={item.label}
       className={cn(
         "relative z-[1] inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-[450] transition-colors duration-300",
         active ? "text-white" : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
       )}
     >
-      <Icon className="h-[17px] w-[17px]" strokeWidth={1.6} />
-      {item.label}
+      <Icon className={cn("h-[17px] w-[17px]", busy && "animate-spin")} strokeWidth={busy ? 2 : 1.6} />
+      {/* Tablet: words only for the open section, otherwise the bar is wider than the screen. */}
+      <span className={active ? undefined : "sr-only lg:not-sr-only"}>{item.label}</span>
     </Link>
   );
 }

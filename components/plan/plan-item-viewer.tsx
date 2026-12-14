@@ -11,6 +11,7 @@ import { isReelType, READY_STATUS_SLUG, reelState, TRIAL_STATUS_SLUG } from "@/l
 import { setReelPublishedAction, setReelRefAction, setReelTrialAction } from "@/lib/supabase/card-actions";
 import { setCarouselMarksAction } from "@/lib/supabase/carousel-actions";
 import { loadPlanViewerItem, type PlanViewerItem } from "@/lib/supabase/plan-viewer";
+import { useMarkLoading } from "@/lib/page-loading";
 import type { CarouselRow, ContentCard } from "@/lib/types";
 
 type Loaded = Extract<PlanViewerItem, { ok: true }>;
@@ -64,12 +65,19 @@ export function PlanItemViewer({ itemId, onClose }: { itemId: string | null; onC
     [router, toast]
   );
 
-  if (!item) return null;
-  return item.kind === "card" ? (
-    <CardViewer item={item} open={open} onClose={close} onChange={(card) => setItem({ ...item, card })} onSaved={saved} />
-  ) : (
-    <CarouselView item={item} open={open} onClose={close} onChange={(carousel) => setItem({ ...item, carousel })} onSaved={saved} />
+  return (
+    <>
+      {itemId && !open ? <OnItsWay /> : null}
+      {item?.kind === "card" ? <CardViewer item={item} open={open} onClose={close} onChange={(card) => setItem({ ...item, card })} onSaved={saved} /> : null}
+      {item?.kind === "carousel" ? <CarouselView item={item} open={open} onClose={close} onChange={(carousel) => setItem({ ...item, carousel })} onSaved={saved} /> : null}
+    </>
   );
+}
+
+/** The card was tapped and is loading: the line on top of the page runs. */
+function OnItsWay() {
+  useMarkLoading();
+  return null;
 }
 
 function CardViewer({

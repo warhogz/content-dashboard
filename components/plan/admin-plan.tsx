@@ -5,6 +5,7 @@ import { ArrowLeftRight, ArrowUp, BookOpen, CalendarDays, FileDown, Link2Off, Pl
 import { PlanItemViewer } from "@/components/plan/plan-item-viewer";
 import { ACCOUNT_LABEL, useAccount } from "@/components/account-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CopyLinkButton } from "@/components/copy-link";
 import { PlanMetadataManager } from "@/components/plan-metadata-manager";
 import { PLAN_DND_TYPE, PlanLibrary } from "@/components/plan/plan-library";
 import { usePlanPdf } from "@/components/plan/use-plan-pdf";
@@ -22,8 +23,10 @@ import {
   PlanHero,
   PlanSheet,
   PlanStats,
+  PublishedLight,
   WeekCard,
   monthSummaryRu,
+  publishedText,
   rv,
   useIsDesktop
 } from "@/components/plan/plan-ui";
@@ -47,6 +50,7 @@ import {
   type SlotRef
 } from "@/lib/plan/board";
 import { DAY_RU, monthTitleRu, plannerDayOrder, shiftMonthKey, shortDateRu, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
+import { planWeekPath } from "@/lib/sections";
 import type { PlanMetadataCatalogs, PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +85,10 @@ function sameRef(a: SlotRef | null, b: SlotRef) {
 const KEYFRAMES =
   "@keyframes planDrop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:none}}" +
   "@keyframes planPulse{50%{box-shadow:0 0 0 6px rgba(18,17,19,.06)}}";
+
+/** «Ссылка», «PDF», «Очистить» in the header of a week. */
+const WEEK_BUTTON =
+  "inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/70 px-3 text-[12px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] transition-all duration-300 [transition-timing-function:var(--spring)] hover:bg-white hover:text-[var(--ink)] active:scale-95 sm:h-8 sm:min-w-8";
 
 /* ---------- One slot: a cover with a frost title, or a hatched «свободно» box ---------- */
 
@@ -127,7 +135,7 @@ const Slot = memo(function Slot({
           setOver(false);
           api.drop(slot, event.dataTransfer.getData(PLAN_DND_TYPE));
         }}
-        aria-label={card ? `${slotName(slot)}: ${card.title} — открыть` : `${slotName(slot)}: выбрать ролик`}
+        aria-label={card ? `${slotName(slot)}: ${card.title}${card.published_at ? `, ${publishedText(card)!.toLowerCase()}` : ""} — открыть` : `${slotName(slot)}: выбрать ролик`}
         aria-pressed={active}
         className={cn(
           "relative block w-full overflow-hidden transition-[transform,box-shadow,outline-color] duration-500 [transition-timing-function:var(--spring)] active:scale-[.96]",
@@ -146,8 +154,9 @@ const Slot = memo(function Slot({
             <PlanCover card={card} className="absolute inset-0 aspect-auto" imgClassName={main ? "group-hover/slot:scale-[1.06]" : undefined} />
             {main ? (
               <>
-                {card.kind !== "reel" || !cardLink(card) ? (
-                  <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
+                {card.published_at || card.kind !== "reel" || !cardLink(card) ? (
+                  <span className="absolute left-2 top-2 flex flex-col items-start gap-1.5">
+                    <PublishedLight card={card} narrow />
                     <KindPill card={card} />
                     <NoLinkPill card={card} />
                     {card.status_slug === "not_ready" ? <span className="frost rounded-full px-2 py-0.5 text-[10px] font-medium text-[#b8632a]">не готова</span> : null}
@@ -155,7 +164,9 @@ const Slot = memo(function Slot({
                 ) : null}
                 <FrostTitle title={card.title} sub={card.project_name} roomRight={Boolean(cardLink(card))} />
               </>
-            ) : null}
+            ) : (
+              <PublishedLight card={card} size="sm" className="absolute left-1.5 top-1.5" />
+            )}
           </span>
         ) : (
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--ink-faint)]">
@@ -574,16 +585,24 @@ export function AdminPlan({
                   extra={
                     <>
                     {!weekEmpty ? (
+                      <CopyLinkButton
+                        path={planWeekPath(toIsoDate(slotDate({ month, week, day: "monday" })!), account)}
+                        title="Скопировать ссылку на эту неделю"
+                        message={`Ссылка на неделю ${weekRangeRu(month, week)} скопирована`}
+                        className={cn(WEEK_BUTTON, "flex-1 sm:flex-none")}
+                      />
+                    ) : null}
+                    {!weekEmpty ? (
                       <button
                         type="button"
                         onClick={() => void pdf.download(week)}
                         disabled={pdf.busy}
                         title="Скачать PDF этой недели"
                         aria-label={`Скачать PDF: неделя ${week.replace("week_", "")}`}
-                        className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/70 px-3 text-[12px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] transition-all duration-300 [transition-timing-function:var(--spring)] hover:bg-white hover:text-[var(--ink)] active:scale-95 disabled:opacity-50 sm:h-8 sm:min-w-0"
+                        className={cn(WEEK_BUTTON, "flex-1 disabled:opacity-50 sm:flex-none")}
                       >
                         <FileDown className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">PDF</span>
+                        PDF
                       </button>
                     ) : null}
                     {!weekEmpty ? (
@@ -592,10 +611,10 @@ export function AdminPlan({
                         aria-label="Очистить неделю"
                         title="Очистить неделю"
                         onClick={() => askClearWeek(week)}
-                        className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/70 px-3 text-[12px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_rgba(18,17,19,.06)] transition-all duration-300 [transition-timing-function:var(--spring)] hover:bg-white hover:text-[var(--ink)] active:scale-95 sm:h-8 sm:min-w-0"
+                        className={WEEK_BUTTON}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Очистить</span>
+                        <span className="hidden xl:inline">Очистить</span>
                       </button>
                     ) : null}
                     </>

@@ -382,3 +382,26 @@ textarea.field{height:auto;min-height:92px;padding:12px 16px;line-height:1.45}
 
 /* Mobile tab bar steps aside while reels are being picked for PDF */
 body[data-selecting="true"] .tabbar{transform:translateY(160%)}
+
+/* ---------- Loading: page outline and the line on top ---------- */
+@keyframes skelSweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes skelText{from{background-position:200% 0}to{background-position:-100% 0}}
+@keyframes navGo{0%{transform:scaleX(0)}12%{transform:scaleX(.35)}45%{transform:scaleX(.68)}100%{transform:scaleX(.94)}}
+@keyframes heroIn{from{opacity:.25}to{opacity:1}}
+.skel{position:relative;display:block;overflow:hidden;background:rgba(18,17,19,.07)}
+.skel::after,.skel-tile::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.6) 50%,transparent 80%);transform:translateX(-100%);animation:skelSweep 1.5s var(--ease) infinite;animation-delay:calc(var(--w,0) * 90ms)}
+.skel-tile::after{background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.28) 50%,transparent 80%)}
+.skel-text{color:transparent;background:linear-gradient(100deg,rgba(18,17,19,.3) 35%,var(--wine-3) 50%,rgba(18,17,19,.3) 65%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;animation:skelText 1.6s linear infinite}
+.nav-line{position:fixed;inset:0 0 auto 0;z-index:70;height:3px;pointer-events:none;opacity:0;transition:opacity .35s var(--ease) .1s}
+.nav-line::before{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(1);background:linear-gradient(90deg,#7a2c41,#c46b7f 70%,#f2b28c);box-shadow:0 0 14px rgba(196,107,127,.9);transition:transform .25s var(--ease)}
+.nav-line[data-on="true"]{opacity:1;transition-delay:0s}
+.nav-line[data-on="true"]::before{animation:navGo 9s cubic-bezier(.1,.7,.2,1) both}
+/* The outline already shows the title in its place, so the real one fades over it instead of jumping in again. */
+main>section:first-of-type .rv,main>header:first-of-type .rv{animation:heroIn .45s var(--ease) both;animation-delay:0s}
+
+/* Posted card in the plan: a small living light */
+@keyframes pubGlow{50%{box-shadow:0 0 0 3px rgba(52,199,120,.22),0 0 12px 2px rgba(52,199,120,.95)}}
+@keyframes trialGlow{50%{box-shadow:0 0 0 3px rgba(238,146,78,.22),0 0 12px 2px rgba(238,146,78,.95)}}
+.pub-light{display:block;flex:none;width:7px;height:7px;border-radius:999px;background:#2fbf71;box-shadow:0 0 0 1px rgba(52,199,120,.2),0 0 6px 1px rgba(52,199,120,.7);animation:pubGlow 2.8s ease-in-out infinite}
+.pub-light[data-trial="true"]{background:#ee924e;box-shadow:0 0 0 1px rgba(238,146,78,.2),0 0 6px 1px rgba(238,146,78,.7);animation-name:trialGlow}
+.pub-light-ring{width:11px;height:11px;border:2px solid #fff}

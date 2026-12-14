@@ -2,12 +2,13 @@
 
 import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, CalendarCheck, ChevronLeft, ChevronRight, CircleDashed, FileDown, ImageOff, Layers, Plus, X } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, Check, ChevronLeft, ChevronRight, CircleDashed, FileDown, ImageOff, Layers, Plus, X } from "lucide-react";
 import { useCountUp } from "@/components/use-count-up";
 import { coverCandidates, resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import type { PlanCard } from "@/lib/plan/board";
 import { formatCarouselNumber } from "@/lib/carousels";
 import { monthNameRu, monthTitleRu, plannerDayOrder } from "@/lib/plan/dates";
+import { shortDate } from "@/lib/reels";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
 
@@ -443,20 +444,18 @@ export function WeekCard({
 }) {
   return (
     <section id={id} className="glass noise rv scroll-mt-24 rounded-[28px] p-3.5 sm:rounded-[36px] sm:p-[22px]" style={rv(index)}>
-      {/* Phone: title + pill on one line, dates under them, meter on the right. Computer: one line. */}
-      <div className={cn("flex items-center gap-3 px-0.5", empty ? "" : "mb-3.5 sm:mb-[18px]")}>
+      {/* Phone: title + pill on one line, dates under them, meter on the right, buttons in their own row. Computer: one line. */}
+      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-3 px-0.5 sm:flex-nowrap", empty ? "" : "mb-3.5 sm:mb-[18px]")}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-x-2.5">
             <h2 className="whitespace-nowrap text-[19px] font-medium tracking-[-0.03em] text-[var(--ink)] sm:text-[21px]">{title}</h2>
-            <span className="hidden whitespace-nowrap text-[13px] text-[var(--ink-soft)] sm:inline">{range}</span>
+            <span className="hidden whitespace-nowrap text-[13px] text-[var(--ink-soft)] xl:inline">{range}</span>
             {current ? <WinePill>эта неделя</WinePill> : null}
           </div>
-          <div className="mt-0.5 whitespace-nowrap text-[12px] text-[var(--ink-soft)] sm:hidden">{range}</div>
+          <div className="mt-0.5 whitespace-nowrap text-[12px] text-[var(--ink-soft)] xl:hidden">{range}</div>
         </div>
-        <span className="flex shrink-0 items-center gap-2">
-          <WeekMeter filled={filled} />
-          {extra}
-        </span>
+        <WeekMeter filled={filled} />
+        {extra ? <span className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">{extra}</span> : null}
       </div>
       {empty ?? <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:gap-x-3.5 md:grid-cols-5">{children}</div>}
     </section>
@@ -492,7 +491,8 @@ export function DayLabel({ short, date, today }: { short: string; date: string; 
       <span>
         <b className={cn("font-medium text-[var(--ink)]", today && "text-[var(--wine)]")}>{short}</b> {date}
       </span>
-      {today ? <WinePill>сегодня</WinePill> : null}
+      {/* Thin columns: the burgundy day is enough, the pill would lie on the next day. */}
+      {today ? <span className="md:hidden xl:inline"><WinePill>сегодня</WinePill></span> : null}
     </div>
   );
 }
@@ -590,6 +590,29 @@ export function KindPill({ card, small = false }: { card: PlanCard; small?: bool
     <span className={cn("frost inline-flex items-center gap-1 rounded-full font-medium text-[var(--ink)]", small ? "px-1.5 py-[1px] text-[9px]" : "px-2 py-0.5 text-[10px]")}>
       <Layers className={small ? "h-2.5 w-2.5" : "h-3 w-3"} strokeWidth={1.8} />
       {label}
+    </span>
+  );
+}
+
+/** «Опубликован 14 дек», or null while the card is not posted. A trial post is not for everyone, so it is said apart. */
+export function publishedText(card: PlanCard | null | undefined) {
+  if (!card?.published_at) return null;
+  return `${card.status_slug === "trial" ? "Выложен пробно" : card.kind === "reel" ? "Опубликован" : "Опубликована"} ${shortDate(card.published_at)}`.trim();
+}
+
+/**
+ * A posted card: a small living light, green, or orange for a trial post. "md" is a glass pill like «System 020»
+ * with one word, "sm" is the light alone for tiny covers. On the site only, never in the PDF.
+ */
+export function PublishedLight({ card, size = "md", narrow = false, className }: { card: PlanCard | null | undefined; size?: "sm" | "md"; /** In the five thin columns of a small laptop only the light fits. */ narrow?: boolean; className?: string }) {
+  const text = publishedText(card);
+  if (!card || !text) return null;
+  const trial = card.status_slug === "trial";
+  if (size === "sm") return <span role="img" aria-label={text} title={text} data-trial={trial} className={cn("pub-light pub-light-ring", className)} />;
+  return (
+    <span title={text} className={cn("frost inline-flex min-h-[19px] items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]", narrow && "md:px-1.5 xl:px-2", className)}>
+      <i className="pub-light" data-trial={trial} aria-hidden />
+      <span className={narrow ? "md:hidden xl:inline" : undefined}>{trial ? "пробно" : card.kind === "reel" ? "опубликован" : "опубликована"}</span>
     </span>
   );
 }

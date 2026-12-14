@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowUpRight, CalendarDays, CircleCheck, FileDown, FlaskConical, ImageOff, Plus, Search, Send, Sparkles, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ArrowUpRight, CalendarDays, ChevronLeft, CircleCheck, FileDown, FlaskConical, ImageOff, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
 import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
 import { useToast } from "@/components/ui/toast";
 import { Atmosphere } from "@/components/atmosphere";
+import { CopyLinkButton } from "@/components/copy-link";
 import { calendarDay } from "@/lib/time";
 import { useCountUp } from "@/components/use-count-up";
 import { ReelCard, ReelCover } from "@/components/reels/reel-card";
@@ -19,21 +20,15 @@ import { isNewReel, isReelType, NEW_FOR_DAYS, READY_STATUS_SLUG, reelState, sort
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { upcomingPlanWeek } from "@/lib/plan/week";
 import { plural } from "@/lib/carousels";
+import { PublishedLight } from "@/components/plan/plan-ui";
+import { ACCOUNT_PARAM, accountToParam, REEL_SECTION_TITLE, reelSectionOf, reelSectionPath, type ReelSection } from "@/lib/sections";
 import type { PlanCard, PlanSlots } from "@/lib/plan/board";
 import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, StatusRow } from "@/lib/types";
 
-type Tab = "all" | "new" | ReelState;
-type PublishFilter = "any" | "no" | "yes";
-
-const TABS: Array<{ value: Tab; label: string }> = [
-  { value: "all", label: "Все" },
-  { value: "new", label: "Новые" },
-  { value: "ready", label: "Готовы" },
-  { value: "trial", label: "Пробный режим" },
-  { value: "trash", label: "Корзина" }
-];
-
-const FEED_TITLE: Record<Tab, string> = { all: "Все ролики", new: "Новые", ready: "Готовы к публикации", trial: "Пробный режим", trash: "Корзина" };
+/** Inside a section: all of it, only new ones, only posted or not posted yet. */
+type Show = "all" | "new" | "waiting" | "posted";
+const SHOW_PARAM = "show";
+const SHOW_LABEL: Record<Show, string> = { all: "Все", new: "Новые", waiting: "Не выложенные", posted: "Выложенные" };
 
 const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -123,8 +118,11 @@ export function ReelsPage({
   const [items, setItems] = useState(cards);
   useEffect(() => setItems(cards), [cards]);
 
-  const [tab, setTab] = useState<Tab>("all");
-  const [publish, setPublish] = useState<PublishFilter>("any");
+  // The open tile and its filter live in the address (/trial?show=posted), so any view can be sent as a link.
+  const section = reelSectionOf(usePathname() || "/");
+  const showParam = useSearchParams().get(SHOW_PARAM) as Show | null;
+  const showOptions: Show[] = section === "trash" ? ["all"] : section === "ready" || section === "trial" ? ["all", "new", "waiting", "posted"] : ["all", "waiting", "posted"];
+  const show: Show = showParam && showOptions.includes(showParam) ? showParam : "all";
   const [typeId, setTypeId] = useState("");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -153,13 +151,12 @@ export function ReelsPage({
   const live = useMemo(() => scoped.filter((card) => stateOf(card) !== "trash"), [scoped, stateOf]);
   // «Выложен» = has a published mark. In «Пробный режим» that means posted as a trial reel,
   // in «Готов» it means posted for everyone («Опубликован»).
-  const postedCount = useMemo(() => live.filter((card) => card.published_at).length, [live]);
   const publishedCount = useMemo(() => live.filter((card) => card.published_at && stateOf(card) === "ready").length, [live, stateOf]);
   const trialPosted = useMemo(() => live.filter((card) => card.published_at && stateOf(card) === "trial").length, [live, stateOf]);
   const readyWaiting = useMemo(() => live.filter((card) => !card.published_at && stateOf(card) === "ready").length, [live, stateOf]);
 
   const counts = useMemo(() => {
-    const result: Record<Tab, number> = { all: 0, new: 0, ready: 0, trial: 0, trash: 0 };
+    const result: Record<"all" | ReelSection, number> = { all: 0, new: 0, ready: 0, trial: 0, trash: 0 };
     for (const card of scoped) {
       const state = stateOf(card);
       result[state] += 1;
@@ -180,16 +177,8 @@ export function ReelsPage({
     }
     return days;
   }, [live, now]);
-  const addedByWeek = useMemo(() => {
-    const weeks = Array.from({ length: 6 }, () => 0);
-    for (const card of live) {
-      const age = Math.floor((now - ts(card.created_at)) / (7 * DAY));
-      if (age >= 0 && age < 6) weeks[5 - age] += 1;
-    }
-    const max = Math.max(1, ...weeks);
-    return weeks.map((value) => value / max);
-  }, [live, now]);
   const trialCovers = useMemo(() => live.filter((card) => stateOf(card) === "trial" && card.thumbnail_url).slice(0, 3), [live, stateOf]);
+  const trashCovers = useMemo(() => scoped.filter((card) => stateOf(card) === "trash" && card.thumbnail_url).slice(0, 3), [scoped, stateOf]);
   const publishedShare = counts.ready ? publishedCount / counts.ready : 0;
 
   const newestCover = useMemo(() => {
@@ -205,21 +194,28 @@ export function ReelsPage({
     return types.filter((type) => ids.has(type.id));
   }, [scoped, types]);
 
+  const inSection = useMemo(
+    () =>
+      scoped.filter((card) => {
+        const state = stateOf(card);
+        if (section === "new") return state !== "trash" && isNewReel(card, now);
+        return section ? state === section : state !== "trash";
+      }),
+    [scoped, stateOf, section, now]
+  );
+
+  const passes = useCallback((card: ContentCard, value: Show) => (value === "new" ? isNewReel(card, now) : value === "posted" ? Boolean(card.published_at) : value === "waiting" ? !card.published_at : true), [now]);
+
   const visible = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    const filtered = scoped.filter((card) => {
-      const state = stateOf(card);
-      if (tab === "trash" ? state !== "trash" : state === "trash") return false;
-      if (tab === "new" && !isNewReel(card, now)) return false;
-      if ((tab === "ready" || tab === "trial") && state !== tab) return false;
-      if (publish === "yes" && !card.published_at) return false;
-      if (publish === "no" && card.published_at) return false;
+    const filtered = inSection.filter((card) => {
+      if (!passes(card, show)) return false;
       if (typeId && card.type_id !== typeId) return false;
       if (q && ![card.title, card.project_name, card.room_zone, card.notes].filter(Boolean).join(" ").toLowerCase().includes(q)) return false;
       return true;
     });
     return sortReels(filtered, now);
-  }, [scoped, stateOf, tab, publish, typeId, deferredQuery, now]);
+  }, [inSection, passes, show, typeId, deferredQuery, now]);
 
   /* ---------- Picking reels for the PDF ---------- */
 
@@ -342,12 +338,32 @@ export function ReelsPage({
   }, []);
   const viewerId = openId ?? lastOpenId;
   const viewed = viewerId ? items.find((card) => card.id === viewerId) ?? null : null;
-  const filtersOn = tab !== "all" || publish !== "any" || typeId || query;
+  const filtersOn = show !== "all" || Boolean(typeId) || Boolean(query);
 
-  const pickTab = (next: Tab) => {
-    setTab((current) => (current === next ? "all" : next));
-    setPublish("any");
+  /** Opens a tile: the address changes, the page itself stays (no waiting). The open tile closes back to all reels. */
+  const tilesRef = useRef<HTMLElement>(null);
+  const openSection = (next: ReelSection | null) => {
+    const target = next === section ? null : next;
+    const path = reelSectionPath(target, editable);
+    window.history.pushState(null, "", target ? `${path}?${ACCOUNT_PARAM}=${accountToParam(account)}` : path);
+    setTypeId("");
+    setQuery("");
+    if (target) tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const setShow = (next: Show) => {
+    const url = new URL(window.location.href);
+    if (next === "all") url.searchParams.delete(SHOW_PARAM);
+    else url.searchParams.set(SHOW_PARAM, next);
+    url.searchParams.set(ACCOUNT_PARAM, accountToParam(account));
+    window.history.replaceState(null, "", url);
+  };
+
+  const link = `${reelSectionPath(section, false)}?${ACCOUNT_PARAM}=${accountToParam(account)}${show === "all" ? "" : `&${SHOW_PARAM}=${show}`}`;
+
+  useEffect(() => {
+    document.title = section ? `${REEL_SECTION_TITLE[section]} · Рилс ${ACCOUNT_LABEL[account]} · NOBÉL` : "NOBÉL · Контент";
+  }, [section, account]);
 
   const summary =
     counts.all === 0
@@ -367,39 +383,18 @@ export function ReelsPage({
             {todayLabel}
           </div>
           <h1 className="display rv mt-3 text-[38px] sm:mt-4 sm:text-[68px]" style={{ "--i": 2 } as React.CSSProperties}>
-            Рилс {ACCOUNT_LABEL[account]}
-            <span className="display-sub mt-1 text-[26px] tracking-[-0.035em] sm:text-[68px] sm:tracking-[-0.045em]">{summary}</span>
+            {section ? REEL_SECTION_TITLE[section] : `Рилс ${ACCOUNT_LABEL[account]}`}
+            <span className="display-sub mt-1 text-[26px] tracking-[-0.035em] sm:text-[56px] sm:tracking-[-0.045em]">
+              {section ? `Рилс ${ACCOUNT_LABEL[account]} · ${counts[section]} ${plural(counts[section], "ролик", "ролика", "роликов")}` : summary}
+            </span>
           </h1>
-          <div className="rv mt-7 hidden flex-wrap gap-2.5 sm:flex" style={{ "--i": 3 } as React.CSSProperties}>
-            <button
-              type="button"
-              onClick={() => pickTab("trial")}
-              className="group inline-flex h-12 items-center gap-2.5 rounded-full bg-[var(--ink)] pl-5 pr-2 text-[14px] font-medium text-white transition active:scale-95"
-            >
-              Пробный режим
-              <span className="wine grid h-8 w-8 place-items-center rounded-full">
-                <ArrowUpRight className="arrow-turn h-4 w-4" />
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab("all");
-                setPublish((current) => (current === "no" ? "any" : "no"));
-              }}
-              className={cn(
-                "inline-flex h-12 items-center rounded-full px-5 text-[14px] font-medium shadow-[var(--shadow-1)] transition active:scale-95",
-                publish === "no" ? "bg-[var(--ink)] text-white" : "bg-white/80"
-              )}
-            >
-              Не выложены · {counts.all - postedCount}
-            </button>
-            {editable ? (
+          {editable ? (
+            <div className="rv mt-7 hidden flex-wrap gap-2.5 sm:flex" style={{ "--i": 3 } as React.CSSProperties}>
               <button type="button" onClick={() => setEditing({ card: null })} className="wine inline-flex h-12 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition active:scale-95">
                 <Plus className="h-[18px] w-[18px]" /> Добавить ролик
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
 
         {week ? (
@@ -428,6 +423,7 @@ export function ReelsPage({
                   {day.card ? (
                     <div className={cn("relative aspect-[4/5] overflow-hidden rounded-2xl", day.today && "outline outline-2 outline-offset-[3px] outline-[var(--wine)]")}>
                       <ReelCover src={day.card.thumbnail_url} alt={day.card.title} className="absolute inset-0" imgClassName="transition-transform duration-700 group-hover/day:scale-[1.06]" />
+                      <PublishedLight card={day.card} size="sm" className="absolute right-2 top-2" />
                       <div className="frost absolute inset-x-1.5 bottom-1.5 truncate rounded-[10px] px-2 py-1.5 text-[11px] font-medium">{day.card.title}</div>
                     </div>
                   ) : (
@@ -443,8 +439,8 @@ export function ReelsPage({
       </section>
 
       {/* ---------- Tiles ---------- */}
-      <section className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-[1.15fr_1fr_1fr_1.2fr]">
-        <Tile className="t-wine" active={tab === "new"} onClick={() => pickTab("new")} index={4}>
+      <section ref={tilesRef} aria-label="Разделы" className="mt-6 grid scroll-mt-4 grid-cols-2 gap-2.5 sm:gap-4 md:scroll-mt-24 lg:grid-cols-4">
+        <Tile className="t-wine" active={section === "new"} onClick={() => openSection("new")} index={4}>
           <TileHead dark icon={<Sparkles className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Новые" sub={`за ${NEW_FOR_DAYS} дней`} />
           <div>
             <Big dark value={counts.new} unit={<>идут<br />первыми</>} />
@@ -460,24 +456,21 @@ export function ReelsPage({
           </div>
         </Tile>
 
-        <Tile className="t-green" active={tab === "ready"} onClick={() => pickTab("ready")} index={5}>
+        <Tile className="t-green" active={section === "ready"} onClick={() => openSection("ready")} index={5}>
           <TileHead icon={<CircleCheck className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Готовы" sub="к публикации" />
           <div>
             <Big value={readyWaiting} unit={<>{plural(readyWaiting, "ролик", "ролика", "роликов")}<br />ждут</>} />
             {/* Own row under the number (like the other tiles), so a 3-digit count can't push it out. */}
-            <div className="mt-2.5 flex h-[18px] items-end gap-[3px] sm:mt-3.5 sm:h-7 sm:gap-1" title="Новые ролики по неделям">
-              {addedByWeek.map((height, index) => (
-                <i
-                  key={index}
-                  className={cn("flex-1 origin-bottom rounded-[4px] [animation:growY_1s_var(--spring)_both]", index >= 4 ? "bg-[var(--ink)]" : "bg-[rgba(18,17,19,.12)]")}
-                  style={{ height: `${Math.max(12, height * 100)}%`, animationDelay: `${0.4 + index * 0.08}s` }}
-                />
-              ))}
+            <div className="mt-2.5 sm:mt-3" title={`Опубликовано ${publishedCount} из ${counts.ready}`}>
+              <div className="h-1.5 overflow-hidden rounded-full bg-[rgba(18,17,19,.1)] sm:h-2">
+                <i className="block h-full origin-left rounded-full bg-[image:var(--pub-grad)] transition-[width] duration-700" style={{ width: `${publishedShare * 100}%` }} />
+              </div>
+              <div className="mt-1.5 truncate text-[11px] text-[var(--ink-soft)] sm:text-[12px]">выложено {publishedCount} из {counts.ready}</div>
             </div>
           </div>
         </Tile>
 
-        <Tile className="t-peach" active={tab === "trial"} onClick={() => pickTab("trial")} index={6}>
+        <Tile className="t-peach" active={section === "trial"} onClick={() => openSection("trial")} index={6}>
           <TileHead
             icon={<FlaskConical className="h-[17px] w-[17px]" strokeWidth={1.6} />}
             title="Пробный режим"
@@ -502,27 +495,17 @@ export function ReelsPage({
           </div>
         </Tile>
 
-        <Tile className="t-glass" active={tab === "ready" && publish === "yes"} onClick={() => { const on = tab === "ready" && publish === "yes"; setTab(on ? "all" : "ready"); setPublish(on ? "any" : "yes"); }} index={7}>
-          <TileHead
-            icon={<Send className="h-[17px] w-[17px]" strokeWidth={1.6} />}
-            title="Опубликовано"
-            sub="для всех подписчиков"
-            corner={<span className="inline-flex h-[22px] items-center rounded-full bg-[rgba(18,17,19,.06)] px-2 text-[11px] font-semibold">{Math.round(publishedShare * 100)}%</span>}
-          />
+        <Tile className="t-glass" active={section === "trash"} onClick={() => openSection("trash")} index={7}>
+          <TileHead icon={<Trash2 className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Корзина" sub="убрали из работы" />
           <div>
-            <Big value={publishedCount} unit={`из ${counts.ready} готовых`} />
-            <div className="mt-2.5 grid grid-cols-10 gap-[3px] sm:mt-3.5 sm:gap-1">
-              {Array.from({ length: 10 }, (_, index) => {
-                const on = index < Math.round(publishedShare * 10);
-                return (
-                  <i
-                    key={index}
-                    className={cn("h-[18px] rounded-md sm:h-7 sm:rounded-lg", on ? "bg-[image:var(--pub-grad)] [animation:rise_.6s_var(--spring)_both]" : "bg-[rgba(18,17,19,.06)]")}
-                    style={on ? { animationDelay: `${0.4 + index * 0.07}s` } : undefined}
-                  />
-                );
-              })}
-            </div>
+            <Big value={counts.trash} unit={plural(counts.trash, "ролик", "ролика", "роликов")} />
+            {trashCovers.length ? (
+              <div className="mt-2 hidden -space-x-2.5 sm:flex">
+                {trashCovers.map((card) => (
+                  <ReelCover key={card.id} src={card.thumbnail_url} alt="" className="h-9 w-7 rounded-lg opacity-70 shadow-[0_0_0_2px_rgba(255,255,255,.8)] grayscale" imgClassName="" />
+                ))}
+              </div>
+            ) : null}
           </div>
         </Tile>
       </section>
@@ -531,22 +514,24 @@ export function ReelsPage({
       <section className="mt-8 sm:mt-12">
         <div className="rv flex flex-wrap items-center gap-3" style={{ "--i": 8 } as React.CSSProperties}>
           <h2 className="whitespace-nowrap text-[24px] font-medium tracking-[-0.035em] sm:text-[28px]">
-            {FEED_TITLE[tab]} <span className="font-normal text-[var(--ink-faint)]">{visible.length}</span>
+            {section === "ready" ? <>Готовы<span className="hidden sm:inline"> к публикации</span></> : section ? REEL_SECTION_TITLE[section] : "Все ролики"} <span className="font-normal text-[var(--ink-faint)]">{visible.length}</span>
           </h2>
 
           <div className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:px-0">
-            {TABS.map((item) => (
-              <button key={item.value} type="button" className="chip" data-active={tab === item.value} onClick={() => setTab(item.value)}>
-                {item.label}
-                <span className="chip-count">{counts[item.value]}</span>
+            {section ? (
+              <button type="button" className="chip !pl-2.5" onClick={() => openSection(null)}>
+                <ChevronLeft className="h-4 w-4" /> Все ролики
               </button>
-            ))}
-            <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" />
-            {(["no", "yes"] as const).map((value) => (
-              <button key={value} type="button" className="chip" data-active={publish === value} onClick={() => setPublish(publish === value ? "any" : value)}>
-                {value === "no" ? "Не выложены" : "Выложены"}
-              </button>
-            ))}
+            ) : null}
+            {section && showOptions.length > 1 ? <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" /> : null}
+            {showOptions.length > 1
+              ? showOptions.map((value) => (
+                  <button key={value} type="button" className="chip" data-active={show === value} aria-pressed={show === value} onClick={() => setShow(value)}>
+                    {SHOW_LABEL[value]}
+                    <span className="chip-count">{inSection.filter((card) => passes(card, value)).length}</span>
+                  </button>
+                ))
+              : null}
             {usedTypes.length > 1 ? (
               <select value={typeId} onChange={(event) => setTypeId(event.target.value)} className="chip shrink-0 appearance-none pr-4" aria-label="Формат">
                 <option value="">Все форматы</option>
@@ -557,23 +542,18 @@ export function ReelsPage({
                 ))}
               </select>
             ) : null}
-            {filtersOn ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setTab("all");
-                  setPublish("any");
-                  setTypeId("");
-                  setQuery("");
-                }}
-                className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)]"
-              >
-                <X className="h-3.5 w-3.5" /> Сбросить
-              </button>
-            ) : null}
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {section ? (
+              <CopyLinkButton
+                path={link}
+                label=""
+                title={`Скопировать ссылку: ${REEL_SECTION_TITLE[section]}`}
+                message="Ссылка скопирована"
+                className="h-10 w-10 bg-white/80 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] transition hover:bg-white active:scale-95 sm:h-11 sm:w-11"
+              />
+            ) : null}
             <label className="relative hidden sm:block">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[var(--ink-faint)]" />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск" className="field h-11 w-56 rounded-full bg-white/80 pl-11 xl:w-60" type="search" />
@@ -625,7 +605,7 @@ export function ReelsPage({
               <ImageOff className="h-6 w-6" strokeWidth={1.5} />
             </span>
             <div className="display mt-4 text-[28px]">Здесь пока пусто</div>
-            <p className="mt-2 text-[14px] text-[var(--ink-soft)]">{filtersOn ? "Под эти фильтры ничего не подходит." : "Роликов в этом аккаунте ещё нет."}</p>
+            <p className="mt-2 text-[14px] text-[var(--ink-soft)]">{filtersOn ? "Под эти фильтры ничего не подходит." : section ? "В этом разделе нет роликов." : "Роликов в этом аккаунте ещё нет."}</p>
           </div>
         )}
       </section>

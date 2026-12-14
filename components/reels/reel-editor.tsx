@@ -317,7 +317,7 @@ export function ReelEditor({
         </div>
 
         <Field label="Заметка">
-          <textarea name="notes" defaultValue={card?.notes || ""} className="field" placeholder="Видно в карточке ролика" />
+          <textarea name="notes" defaultValue={card?.notes || ""} className="field" placeholder="Видно только в режиме правки" />
         </Field>
 
         <div className="divide-y divide-[var(--hair)] overflow-hidden rounded-[20px] bg-white shadow-[inset_0_0_0_1px_var(--hair)]">
