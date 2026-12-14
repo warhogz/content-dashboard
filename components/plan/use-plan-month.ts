@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { isValidMonthKey, planWeekOfDate, toIsoDate } from "@/lib/plan/dates";
+import { useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { isValidMonthKey, planWeekOfDate, planWeekPlace, toIsoDate } from "@/lib/plan/dates";
+import { ACCOUNT_PARAM, accountToParam, publicPath } from "@/lib/sections";
+import type { ProjectKey } from "@/lib/types";
 
 /**
  * Today's plan week. Starts from the server's date (so the first render matches) and switches
@@ -13,29 +16,30 @@ export function useToday(serverToday: string) {
   return { today, current: planWeekOfDate(today) };
 }
 
-/** Selected month, kept in ?month=2026-12 so a link opens the same month. */
-export function useMonthParam(initial: string) {
-  const [month, setMonthState] = useState(initial);
+/**
+ * What the plan shows, read from the address: a month (/plan?month=2026-12) or one week (/plan/2026-12-14).
+ * Moving around only changes the address, so it is instant and any view can be sent as a link.
+ */
+export function usePlanPlace(account: ProjectKey, currentMonth: string) {
+  const pathname = usePathname() || "/plan";
+  const monthParam = useSearchParams().get("month");
+  const base = pathname.startsWith("/admin") ? "/admin/plan" : "/plan";
+  const place = planWeekPlace(publicPath(pathname).split("/")[2]);
+  const month = place?.month ?? (isValidMonthKey(monthParam) ? monthParam : currentMonth);
 
-  const setMonth = useCallback((next: string) => {
-    if (!isValidMonthKey(next)) return;
-    setMonthState(next);
-    const url = new URL(window.location.href);
-    url.searchParams.set("month", next);
-    window.history.replaceState(window.history.state, "", url);
-  }, []);
+  const go = (path: string, step: boolean) => {
+    const url = `${path}${path.includes("?") ? "&" : "?"}${ACCOUNT_PARAM}=${accountToParam(account)}`;
+    // «Месяц» ↔ «Неделя» is a step the Back button undoes; leafing through months or weeks is not.
+    if (step) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  };
 
-  return [month, setMonth] as const;
-}
-
-/** Scroll the current week into view once (when it is not already the first one). */
-export function useScrollToWeek(id: string | null) {
-  useEffect(() => {
-    if (!id) return;
-    const element = document.getElementById(id);
-    if (element && element.getBoundingClientRect().top > window.innerHeight * 0.6) {
-      element.scrollIntoView({ block: "start" });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  return {
+    month,
+    /** The only week on screen, or null in the month view. */
+    week: place?.week ?? null,
+    monday: place?.monday ?? null,
+    openMonth: (key: string) => go(`${base}?month=${key}`, Boolean(place)),
+    openWeek: (monday: string) => go(`${base}/${monday}`, !place)
+  };
 }

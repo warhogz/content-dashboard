@@ -16,13 +16,14 @@ import {
   KindPill,
   cardLink,
   HATCH,
-  MonthNav,
   NoLinkPill,
   PdfButton,
+  PeriodNav,
   PlanCover,
   PlanHero,
   PlanSheet,
   PlanStats,
+  PlanViewSwitch,
   PublishedLight,
   WeekCard,
   monthSummaryRu,
@@ -31,7 +32,7 @@ import {
   useIsDesktop
 } from "@/components/plan/plan-ui";
 import { usePlanEditor } from "@/components/plan/use-plan-editor";
-import { useMonthParam, useScrollToWeek, useToday } from "@/components/plan/use-plan-month";
+import { usePlanPlace, useToday } from "@/components/plan/use-plan-month";
 import { useToast } from "@/components/ui/toast";
 import {
   findInWeek,
@@ -49,8 +50,8 @@ import {
   type SlotPos,
   type SlotRef
 } from "@/lib/plan/board";
-import { DAY_RU, monthTitleRu, plannerDayOrder, shiftMonthKey, shortDateRu, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
-import { planWeekPath } from "@/lib/sections";
+import { DAY_RU, monthTitleRu, planDate, plannerDayOrder, shiftMonday, shiftMonthKey, shortDateRu, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
+import { ACCOUNT_PARAM, accountToParam, planWeekPath } from "@/lib/sections";
 import type { PlanMetadataCatalogs, PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -314,20 +315,19 @@ type Removal = { title: string; description: string; label: string; run: () => v
 export function AdminPlan({
   snapshot,
   catalogs,
-  serverToday,
-  initialMonth
+  serverToday
 }: {
   snapshot: PlanSnapshot;
   /** Lists of projects and rooms; null on the public page (editing them needs sign-in). */
   catalogs: PlanMetadataCatalogs | null;
   serverToday: string;
-  initialMonth: string | null;
 }) {
   const toast = useToast();
   const { account } = useAccount();
   const desktop = useIsDesktop();
   const { today, current } = useToday(serverToday);
-  const [month, setMonth] = useMonthParam(initialMonth || current.month);
+  // The month, or one week of it: both are the same plan, the week view just shows nothing else.
+  const { month, week: only, monday, openMonth, openWeek } = usePlanPlace(account, current.month);
   const editor = usePlanEditor(snapshot.slots);
   const { slots } = editor;
   const cards = snapshot.cards;
@@ -337,8 +337,8 @@ export function AdminPlan({
   const [catalogsOpen, setCatalogsOpen] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
 
-  const weeks = visibleWeeks(slots, account, month);
-  const stats = monthStats(slots, account, month);
+  const weeks = only ? [only] : visibleWeeks(slots, account, month);
+  const stats = monthStats(slots, account, month, weeks);
   const pattern = weeks.flatMap((week) => plannerDayOrder.map((day) => Boolean(slots[slotKey({ account, month, week, day, pos: 0 })])));
   const plannedIds = useMemo(() => plannedCardIds(slots, account), [slots, account]);
   const cardAt = (ref: SlotRef) => cards[slots[slotKey(ref)] || ""] || null;
@@ -353,20 +353,20 @@ export function AdminPlan({
   }, [active, slots]);
 
   // Latest values for the stable callbacks below (so memoized days do not re-render on every change).
-  const live = useRef({ account, month, active, desktop, current, cards });
-  live.current = { account, month, active, desktop, current, cards };
+  const live = useRef({ account, month, only, active, desktop, current, cards });
+  live.current = { account, month, only, active, desktop, current, cards };
 
   // On a computer the first empty main slot is selected, so you can fill a week by clicking cards in a row.
   const autoSelect = useCallback(() => {
-    const { account, month, current } = live.current;
-    const order = monthSlotOrder(editor.slotsRef.current, account, month, 0);
-    const start = current.month === month ? order.findIndex((ref) => ref.week === current.week) : 0;
+    const { account, month, only, current } = live.current;
+    const order = monthSlotOrder(editor.slotsRef.current, account, month, 0, only);
+    const start = !only && current.month === month ? order.findIndex((ref) => ref.week === current.week) : 0;
     return firstEmptySlot(editor.slotsRef.current, [...order.slice(Math.max(start, 0)), ...order.slice(0, Math.max(start, 0))]);
   }, [editor.slotsRef]);
 
   useEffect(() => {
     setActive(desktop ? autoSelect() : null);
-  }, [desktop, account, month, autoSelect]);
+  }, [desktop, account, month, only, autoSelect]);
 
   const pick = useCallback(
     (cardId: string) => {
@@ -381,7 +381,7 @@ export function AdminPlan({
         return;
       }
       // The next free place of the same sort: main after main, backup after backup.
-      setActive(ref.pos === 2 ? null : firstEmptySlot(next, monthSlotOrder(next, ref.account, ref.month, ref.pos), ref));
+      setActive(ref.pos === 2 ? null : firstEmptySlot(next, monthSlotOrder(next, ref.account, ref.month, ref.pos, live.current.only), ref));
     },
     [editor, toast]
   );
@@ -466,7 +466,21 @@ export function AdminPlan({
   const pdf = usePlanPdf({ account, month, saving: editor.saving });
   const viewItemId = viewing ? slots[slotKey(viewing)] || null : null;
   const closeViewer = useCallback(() => setViewing(null), []);
-  useScrollToWeek(current.month === month ? `week-${current.week}` : null);
+
+  const mondayOf = (week: PlannedWeek) => toIsoDate(planDate(month, week, "monday")!);
+  const showWeek = (next: string) => {
+    openWeek(next);
+    window.scrollTo({ top: 0 });
+  };
+  // «Неделя» opens this week; in another month, its first week with something planned.
+  const weekToShow = () => mondayOf(current.month === month ? current.week : weeks.find((week) => weekFilledCount(slots, account, month, week)) ?? weeks[0]);
+  const isNow = only ? current.month === month && current.week === only : current.month === month;
+  const period = only ? weekRangeRu(month, only) : monthTitleRu(month);
+  const link = monday ? planWeekPath(monday, account) : `/plan?month=${month}&${ACCOUNT_PARAM}=${accountToParam(account)}`;
+
+  useEffect(() => {
+    document.title = `План ${ACCOUNT_LABEL[account]} · ${period} · NOBÉL`;
+  }, [account, period]);
 
   // The column on computers is in the page from the first paint; phones get the same picker in a sheet.
   const renderLibrary = (wide: boolean) => (
@@ -508,7 +522,7 @@ export function AdminPlan({
           <PlanHero
             today={today}
             title={`План ${ACCOUNT_LABEL[account]}`}
-            sub={monthSummaryRu(month, stats.planned, stats.total)}
+            sub={only ? `${period} · ${stats.planned} из ${stats.total} дней` : monthSummaryRu(month, stats.planned, stats.total)}
             note={
               <>
                 <span className="rounded-full bg-[var(--wine-soft)] px-2.5 py-0.5 text-[12px] text-[var(--wine)]">правка</span>
@@ -516,10 +530,36 @@ export function AdminPlan({
               </>
             }
           />
-          <div className="rv flex items-center gap-2 sm:gap-2.5" style={rv(3)}>
-            <MonthNav className="min-w-0 flex-1 sm:flex-none" month={month} prev={shiftMonthKey(month, -1)} next={shiftMonthKey(month, 1)} onChange={setMonth} />
-            {month !== current.month ? (
-              <button type="button" className="chip h-12 w-12 shrink-0 justify-center px-0 sm:w-auto sm:px-4" onClick={() => setMonth(current.month)} aria-label="Сегодня" title="К текущему месяцу">
+          <div className="rv flex flex-col gap-2 sm:gap-2.5 xl:items-end" style={rv(3)}>
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <PlanViewSwitch
+                week={Boolean(only)}
+                onMonth={() => openMonth(month)}
+                onWeek={() => openWeek(weekToShow())}
+                className="h-12 flex-1 !bg-white/60 sm:flex-none [&>button]:!h-10 [&>button]:flex-1 sm:[&>button]:!min-w-[92px]"
+              />
+              <CopyLinkButton
+                path={link}
+                title={only ? "Скопировать ссылку на эту неделю" : "Скопировать ссылку на этот месяц"}
+                message={only ? `Ссылка на неделю ${period} скопирована` : `Ссылка на план, ${period.toLowerCase()}, скопирована`}
+                className="h-12 shrink-0 bg-white/80 px-4 text-[14px] shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)] transition hover:bg-white active:scale-95"
+              />
+            </div>
+            <div className="flex items-center gap-2 sm:gap-2.5">
+            <PeriodNav
+              className="min-w-0 flex-1 sm:flex-none"
+              label={period}
+              unit={only ? "week" : "month"}
+              onStep={(delta) => (monday ? openWeek(shiftMonday(monday, delta)) : openMonth(shiftMonthKey(month, delta)))}
+            />
+            {!isNow ? (
+              <button
+                type="button"
+                className="chip h-12 w-12 shrink-0 justify-center px-0 sm:w-auto sm:px-4"
+                onClick={() => (only ? openWeek(toIsoDate(planDate(current.month, current.week, "monday")!)) : openMonth(current.month))}
+                aria-label="Сегодня"
+                title={only ? "К этой неделе" : "К текущему месяцу"}
+              >
                 <CalendarDays className="h-4 w-4" strokeWidth={1.7} />
                 <span className="hidden sm:inline">Сегодня</span>
               </button>
@@ -531,8 +571,9 @@ export function AdminPlan({
               </button>
             ) : null}
             <span className="shrink-0 sm:ml-auto xl:ml-0">
-              <PdfButton onClick={() => void pdf.download(null)} busy={pdf.busy} />
+              <PdfButton onClick={() => void pdf.download(only)} busy={pdf.busy} week={Boolean(only)} />
             </span>
+            </div>
           </div>
         </header>
 
@@ -564,7 +605,8 @@ export function AdminPlan({
           </div>
         ) : null}
 
-        <div className="mt-6 sm:mt-8">
+        {/* One week on a phone: the week itself comes first, its count is already on the card. */}
+        <div className={cn("mt-6 sm:mt-8", only && "hidden sm:block")}>
           <PlanStats stats={stats} pattern={pattern} onFree={fillFree} />
         </div>
 
@@ -582,17 +624,19 @@ export function AdminPlan({
                   range={weekRangeRu(month, week)}
                   current={current.month === month && current.week === week}
                   filled={filled}
+                  onOpen={only ? undefined : () => showWeek(mondayOf(week))}
                   extra={
                     <>
-                    {!weekEmpty ? (
+                    {/* In the week view the link and the PDF are at the top of the page. */}
+                    {!weekEmpty && !only ? (
                       <CopyLinkButton
-                        path={planWeekPath(toIsoDate(slotDate({ month, week, day: "monday" })!), account)}
+                        path={planWeekPath(mondayOf(week), account)}
                         title="Скопировать ссылку на эту неделю"
                         message={`Ссылка на неделю ${weekRangeRu(month, week)} скопирована`}
                         className={cn(WEEK_BUTTON, "flex-1 sm:flex-none")}
                       />
                     ) : null}
-                    {!weekEmpty ? (
+                    {!weekEmpty && !only ? (
                       <button
                         type="button"
                         onClick={() => void pdf.download(week)}

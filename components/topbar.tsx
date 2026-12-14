@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, Check, Clapperboard, GalleryHorizontalEnd, LoaderCircle, Megaphone, Newspaper, PenLine, Users } from "lucide-react";
 import { AccountSwitch } from "@/components/account-context";
 import { usePageLoading } from "@/lib/page-loading";
-import { isPlanWeekPath, publicPath, reelSectionOf } from "@/lib/sections";
+import { publicPath, reelSectionOf } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: typeof Clapperboard };
@@ -32,9 +32,11 @@ const TABS = [
 // Sections that have both a view mode and an edit mode (/admin/...).
 const EDITABLE = ["/", "/carousels", "/plan", "/bloggers", "/press"];
 
-/** The menu item an address belongs to: /trial is a part of «Рилс». */
-function menuSection(pathname: string) {
-  return reelSectionOf(pathname) ? "/" : publicPath(pathname);
+/** The menu item an address belongs to: /trial is a part of «Рилс», /plan/2026-12-14 of «План». */
+function menuSection(address: string) {
+  const path = publicPath(address.split("?")[0]);
+  if (path.startsWith("/plan/")) return "/plan";
+  return reelSectionOf(path) ? "/" : path;
 }
 
 function adminPath(section: string) {
@@ -45,13 +47,13 @@ function adminPath(section: string) {
  * The address of a page that was tapped and is not here yet. The menu moves to it at once,
  * and tapping the same thing again while it loads does nothing.
  */
-function usePendingPath(pathname: string) {
+function usePendingPath(address: string) {
   const [pending, setPending] = useState<string | null>(null);
-  const live = useRef({ pathname, pending });
-  live.current = { pathname, pending };
+  const live = useRef({ address, pending });
+  live.current = { address, pending };
   const clear = useCallback(() => setPending(null), []);
 
-  useEffect(clear, [pathname, clear]);
+  useEffect(clear, [address, clear]);
   useEffect(() => {
     if (!pending) return;
     // No answer for a long time (no connection): let the person tap again.
@@ -64,8 +66,8 @@ function usePendingPath(pathname: string) {
       if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download") || link.origin !== window.location.origin) return;
-      const path = link.pathname;
-      if (path === live.current.pathname || path.startsWith("/api/")) return;
+      const path = link.pathname + link.search;
+      if (path === live.current.address || path.startsWith("/api/")) return;
       if (path === live.current.pending) {
         event.preventDefault();
         event.stopPropagation();
@@ -73,7 +75,7 @@ function usePendingPath(pathname: string) {
       }
       live.current.pending = path;
       // After the click is over: a menu redrawn in the middle of it loses the tapped icon, and the browser then reloads the whole site.
-      window.setTimeout(() => setPending(live.current.pathname === path ? null : path), 0);
+      window.setTimeout(() => setPending(live.current.address === path ? null : path), 0);
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener("pageshow", clear);
@@ -88,7 +90,9 @@ function usePendingPath(pathname: string) {
 
 export function Topbar() {
   const pathname = usePathname() || "/";
-  const pending = usePendingPath(pathname);
+  const params = useSearchParams().toString();
+  const search = params ? `?${params}` : "";
+  const pending = usePendingPath(pathname + search);
   const skeleton = usePageLoading();
   const busy = Boolean(pending) || skeleton;
   const navRef = useRef<HTMLElement>(null);
@@ -110,7 +114,7 @@ export function Topbar() {
     return () => window.removeEventListener("resize", measure);
   }, [section]);
 
-  if (pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname.startsWith("/print") || isPlanWeekPath(pathname)) return <NavLine on={busy} />;
+  if (pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname.startsWith("/print")) return <NavLine on={busy} />;
 
   const isContent = CONTENT.some((item) => item.href === section);
   const isAds = ADS.some((item) => item.href === section);
@@ -119,7 +123,8 @@ export function Topbar() {
 
   const editLink = canEdit ? (
     <Link
-      href={isAdmin ? here : adminPath(here)}
+      // The same view in the other mode: the open tile, its filter, the week of the plan.
+      href={(isAdmin ? here : adminPath(here)) + search}
       className={cn(
         "inline-flex h-11 items-center gap-2 rounded-full text-[14px] font-medium transition-all duration-300",
         isAdmin ? "wine px-4" : "w-11 justify-center bg-white shadow-[0_1px_2px_rgba(18,17,19,.06)] hover:scale-105"

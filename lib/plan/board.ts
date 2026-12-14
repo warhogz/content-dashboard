@@ -174,9 +174,9 @@ export function applyClearWeek(slots: PlanSlots, account: ProjectKey, month: str
   return Object.fromEntries(Object.entries(slots).filter(([key]) => !key.startsWith(prefix)));
 }
 
-/** Slots in reading order for a month: week by week, day by day. */
-export function monthSlotOrder(slots: PlanSlots, account: ProjectKey, month: string, pos: SlotPos) {
-  return visibleWeeks(slots, account, month).flatMap((week) => plannerDayOrder.map((day) => ({ account, month, week, day, pos }) satisfies SlotRef));
+/** Slots in reading order, day by day: a month week by week, or one week of it. */
+export function monthSlotOrder(slots: PlanSlots, account: ProjectKey, month: string, pos: SlotPos, only: PlannedWeek | null = null) {
+  return (only ? [only] : visibleWeeks(slots, account, month)).flatMap((week) => plannerDayOrder.map((day) => ({ account, month, week, day, pos }) satisfies SlotRef));
 }
 
 export function firstEmptySlot(slots: PlanSlots, order: SlotRef[], after?: SlotRef | null) {
@@ -254,9 +254,8 @@ export function findInWeek(slots: PlanSlots, ref: SlotRef, cardId: string) {
   return key ? parseSlotKey(key) : null;
 }
 
-/** Counts for the stat tiles of a month. */
-export function monthStats(slots: PlanSlots, account: ProjectKey, month: string) {
-  const weeks = visibleWeeks(slots, account, month);
+/** Counts for the stat tiles: a month, or only the given weeks of it. */
+export function monthStats(slots: PlanSlots, account: ProjectKey, month: string, weeks: PlannedWeek[] = visibleWeeks(slots, account, month)) {
   let planned = 0;
   let backups = 0;
   for (const week of weeks) {

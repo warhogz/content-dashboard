@@ -203,3 +203,20 @@ export function planWeekOfDate(isoDate: string): { month: string; week: PlannedW
   const index = Math.floor((monday.getDate() - 1) / 7);
   return { month: monthKeyOf(monday), week: plannerWeekOrder[Math.min(index, 4)] };
 }
+
+export type PlanWeekPlace = { month: string; week: PlannedWeek; monday: string };
+
+/** "2026-12-16" → its plan week, or null when it is not a real day. */
+export function planWeekPlace(isoDay: string | null | undefined): PlanWeekPlace | null {
+  if (!isoDay || !/^\d{4}-\d{2}-\d{2}$/.test(isoDay)) return null;
+  const [year, month, day] = isoDay.split("-").map(Number);
+  if (toIsoDate(new Date(year, month - 1, day)) !== isoDay) return null;
+  const place = planWeekOfDate(isoDay);
+  return { ...place, monday: toIsoDate(planDate(place.month, place.week, "monday")!) };
+}
+
+/** The Monday `delta` weeks away. */
+export function shiftMonday(monday: string, delta: number) {
+  const [year, month, day] = monday.split("-").map(Number);
+  return toIsoDate(new Date(year, month - 1, day + delta * 7));
+}

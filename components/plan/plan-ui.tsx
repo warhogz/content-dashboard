@@ -226,50 +226,52 @@ export function PlanHero({ today, title, sub, note }: { today: string; title: Re
   );
 }
 
-/** Glass pill: ‹ Декабрь 2026 › */
-export function MonthNav({
-  month,
-  prev,
-  next,
-  onChange,
-  className
-}: {
-  month: string;
-  prev: string | null;
-  next: string | null;
-  onChange: (month: string) => void;
-  className?: string;
-}) {
+/** Glass pill: ‹ Декабрь 2026 › or ‹ 14–18 дек › */
+export function PeriodNav({ label, unit, onStep, className }: { label: string; unit: "month" | "week"; onStep: (delta: -1 | 1) => void; className?: string }) {
   return (
     <div className={cn("glass noise inline-flex h-12 shrink-0 items-center gap-1 rounded-full p-1", className)}>
-      <RoundButton label="Предыдущий месяц" disabled={!prev} onClick={() => prev && onChange(prev)}>
+      <RoundButton label={unit === "week" ? "Предыдущая неделя" : "Предыдущий месяц"} onClick={() => onStep(-1)}>
         <ChevronLeft className="h-4 w-4" />
       </RoundButton>
-      <div className="min-w-[120px] flex-1 overflow-hidden text-center sm:min-w-[150px]">
-        <span key={month} className="inline-block whitespace-nowrap text-[15px] font-medium tracking-[-0.02em] [animation:fadeUp_.45s_var(--ease)_both]">
-          {monthTitleRu(month)}
+      <div className="min-w-0 flex-1 overflow-hidden text-center sm:min-w-[150px]">
+        <span key={label} className="inline-block whitespace-nowrap text-[15px] font-medium tracking-[-0.02em] [animation:fadeUp_.45s_var(--ease)_both]">
+          {label}
         </span>
       </div>
-      <RoundButton label="Следующий месяц" disabled={!next} onClick={() => next && onChange(next)}>
+      <RoundButton label={unit === "week" ? "Следующая неделя" : "Следующий месяц"} onClick={() => onStep(1)}>
         <ChevronRight className="h-4 w-4" />
       </RoundButton>
     </div>
   );
 }
 
-/** Burgundy «PDF месяца» pill. */
-export function PdfButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
-  // The whole month; a single week has its own small button on the week card.
+/** «Месяц | Неделя» */
+export function PlanViewSwitch({ week, onMonth, onWeek, className }: { week: boolean; onMonth: () => void; onWeek: () => void; className?: string }) {
+  return (
+    <div className={cn("seg", className)} role="radiogroup" aria-label="Показывать план">
+      <button type="button" role="radio" aria-checked={!week} data-active={!week} onClick={week ? onMonth : undefined}>
+        Месяц
+      </button>
+      <button type="button" role="radio" aria-checked={week} data-active={week} onClick={week ? undefined : onWeek}>
+        Неделя
+      </button>
+    </div>
+  );
+}
+
+/** Burgundy «PDF месяца» / «PDF недели» pill: what is on screen goes into the file. */
+export function PdfButton({ onClick, busy, week = false }: { onClick: () => void; busy: boolean; week?: boolean }) {
+  const title = week ? "PDF недели" : "PDF месяца";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={busy}
-      aria-label="Скачать PDF месяца"
+      aria-label={`Скачать ${title}`}
       className="wine group inline-flex h-12 shrink-0 items-center gap-2 rounded-full pl-4 pr-2 text-[14px] font-medium transition active:scale-95 disabled:opacity-60 sm:pl-5"
     >
       <span className="sm:hidden">{busy ? "…" : "PDF"}</span>
-      <span className="hidden sm:inline">{busy ? "Готовим…" : "PDF месяца"}</span>
+      <span className="hidden sm:inline">{busy ? "Готовим…" : title}</span>
       <span className="grid h-8 w-8 place-items-center rounded-full bg-white/[.18]">
         <FileDown className={cn("h-4 w-4 transition-transform duration-300 [transition-timing-function:var(--spring)] group-hover:translate-y-0.5", busy && "animate-pulse")} />
       </span>
@@ -429,6 +431,7 @@ export function WeekCard({
   filled,
   extra,
   empty,
+  onOpen,
   children
 }: {
   id: string;
@@ -440,6 +443,8 @@ export function WeekCard({
   extra?: ReactNode;
   /** Shown instead of the day columns (a slim "пока пусто" row for a week with nothing in it). */
   empty?: ReactNode;
+  /** Month view: the title opens this week alone. */
+  onOpen?: () => void;
   children?: ReactNode;
 }) {
   return (
@@ -448,14 +453,23 @@ export function WeekCard({
       <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-3 px-0.5 sm:flex-nowrap", empty ? "" : "mb-3.5 sm:mb-[18px]")}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-x-2.5">
-            <h2 className="whitespace-nowrap text-[19px] font-medium tracking-[-0.03em] text-[var(--ink)] sm:text-[21px]">{title}</h2>
+            <h2 className="whitespace-nowrap text-[19px] font-medium tracking-[-0.03em] text-[var(--ink)] sm:text-[21px]">
+              {onOpen ? (
+                <button type="button" onClick={onOpen} title="Открыть только эту неделю" className="group/open inline-flex items-center gap-0.5 transition-colors hover:text-[var(--wine)]">
+                  {title}
+                  <ChevronRight className="h-4 w-4 text-[var(--ink-faint)] transition-transform duration-300 group-hover/open:translate-x-0.5 group-hover/open:text-[var(--wine)]" />
+                </button>
+              ) : (
+                title
+              )}
+            </h2>
             <span className="hidden whitespace-nowrap text-[13px] text-[var(--ink-soft)] xl:inline">{range}</span>
             {current ? <WinePill>эта неделя</WinePill> : null}
           </div>
           <div className="mt-0.5 whitespace-nowrap text-[12px] text-[var(--ink-soft)] xl:hidden">{range}</div>
         </div>
         <WeekMeter filled={filled} />
-        {extra ? <span className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">{extra}</span> : null}
+        {extra ? <span className={cn("flex items-center gap-2 sm:w-auto sm:shrink-0", onOpen && "w-full")}>{extra}</span> : null}
       </div>
       {empty ?? <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:gap-x-3.5 md:grid-cols-5">{children}</div>}
     </section>

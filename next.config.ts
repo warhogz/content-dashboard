@@ -7,6 +7,16 @@ const nextConfig: NextConfig = {
     // pdfkit picks its standard fonts by name at run time, so the build does not see them by itself.
     "/api/plan/pdf": ["./assets/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**/*"]
   },
+  // A tile of «Рилс» and one week of the plan have their own addresses but are the same page:
+  // the page switches between them without loading, and a refresh from the server keeps what is open.
+  async rewrites() {
+    return [
+      { source: "/:section(new|ready|trial|trash)", destination: "/?section=:section" },
+      { source: "/admin/:section(new|ready|trial|trash)", destination: "/admin?section=:section" },
+      { source: "/plan/:week", destination: "/plan?week=:week" },
+      { source: "/admin/plan/:week", destination: "/admin/plan?week=:week" }
+    ];
+  },
   async redirects() {
     // The Press section used to live at /media.
     return [

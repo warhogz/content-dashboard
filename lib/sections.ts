@@ -45,7 +45,5 @@ export function accountFromParam(value: string | null | undefined): ProjectKey |
 
 export const accountToParam = (account: ProjectKey) => (account === "mena" ? "mena" : "la");
 
-/** /plan/2026-12-14?account=la — one week of the plan and nothing else. */
+/** /plan/2026-12-14?account=la — the plan opened on that week. */
 export const planWeekPath = (mondayIso: string, account: ProjectKey) => `/plan/${mondayIso}?${ACCOUNT_PARAM}=${accountToParam(account)}`;
-
-export const isPlanWeekPath = (pathname: string) => /^\/plan\/[^/]+$/.test(pathname);
