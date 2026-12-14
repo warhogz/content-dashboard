@@ -45,7 +45,8 @@ async function shrink(file: File): Promise<Blob> {
 
 /** «Статистика»: screenshots attached to a reel, post or carousel. Works without signing in, like the «Опубликован» mark. */
 export function CardShots({ kind, id, className }: { kind: CardShotKind; id: string; className?: string }) {
-  const toast = useToast();
+  // Only `push`: the toast object itself is new on every message, and the list must not load again because of it.
+  const { push } = useToast();
   const [shots, setShots] = useState<CardShot[]>([]);
   const [pending, setPending] = useState<{ key: string; url: string }[]>([]);
   const [openName, setOpenName] = useState<string | null>(null);
@@ -65,17 +66,17 @@ export function CardShots({ kind, id, className }: { kind: CardShotKind; id: str
         setShots((now) => [...data.shots!, ...now.filter((shot) => !data.shots!.some((item) => item.name === shot.name))]);
       })
       .catch(() => {
-        if (!stop.signal.aborted) toast.push({ title: "Скрины статистики не загрузились", description: "Проверь интернет и открой карточку ещё раз." });
+        if (!stop.signal.aborted) push({ title: "Скрины статистики не загрузились", description: "Проверь интернет и открой карточку ещё раз." });
       });
     return () => stop.abort();
-  }, [address, toast]);
+  }, [address, push]);
 
   const add = useCallback(
     async (files: File[]) => {
       const images = files.filter((file) => file.type.startsWith("image/") || /\.(png|jpe?g|webp|heic|heif)$/i.test(file.name));
       if (!images.length) return;
       const free = MAX_CARD_SHOTS - shots.length - pending.length;
-      if (images.length > free) toast.push({ title: `В карточку помещается ${MAX_CARD_SHOTS} скринов`, description: free > 0 ? `Добавлю первые ${free}.` : "Удали ненужный и попробуй ещё раз." });
+      if (images.length > free) push({ title: `В карточку помещается ${MAX_CARD_SHOTS} скринов`, description: free > 0 ? `Добавлю первые ${free}.` : "Удали ненужный и попробуй ещё раз." });
       const queue = images.slice(0, Math.max(0, free)).map((file) => ({ file, key: crypto.randomUUID(), url: URL.createObjectURL(file) }));
       if (!queue.length) return;
       setPending((now) => [...now, ...queue.map(({ key, url }) => ({ key, url }))]);
@@ -99,15 +100,15 @@ export function CardShots({ kind, id, className }: { kind: CardShotKind; id: str
           saved += 1;
         } catch (error) {
           const message = error instanceof Error && !(error instanceof TypeError) ? error.message : "Проверь интернет и попробуй ещё раз.";
-          toast.push({ title: "Скрин не добавился", description: message });
+          push({ title: "Скрин не добавился", description: message });
         } finally {
           setPending((now) => now.filter((item) => item.key !== key));
           if (!keepUrl) URL.revokeObjectURL(url);
         }
       }
-      if (saved) toast.push({ title: saved === 1 ? "Скрин добавлен" : `Добавлено скринов: ${saved}`, description: preview.current ? "Локальный просмотр: в базу не сохраняется" : undefined });
+      if (saved) push({ title: saved === 1 ? "Скрин добавлен" : `Добавлено скринов: ${saved}`, description: preview.current ? "Локальный просмотр: в базу не сохраняется" : undefined });
     },
-    [address, pending.length, shots.length, toast]
+    [address, pending.length, shots.length, push]
   );
 
   // On a computer a screenshot can be pasted straight into the opened card (Ctrl+V).
@@ -133,10 +134,10 @@ export function CardShots({ kind, id, className }: { kind: CardShotKind; id: str
     try {
       const response = await fetch(`${address}&name=${encodeURIComponent(name)}`, { method: "DELETE" });
       if (!response.ok) throw new Error();
-      toast.push({ title: "Скрин удалён" });
+      push({ title: "Скрин удалён" });
     } catch {
       setShots((now) => [...now, shot].sort((a, b) => a.added_at.localeCompare(b.added_at)));
-      toast.push({ title: "Скрин не удалился", description: "Проверь интернет и попробуй ещё раз." });
+      push({ title: "Скрин не удалился", description: "Проверь интернет и попробуй ещё раз." });
     }
   };
 
