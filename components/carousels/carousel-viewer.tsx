@@ -5,6 +5,7 @@ import { Archive, ArchiveRestore, ArrowUpRight, Eye, EyeOff, FileText, FlaskConi
 import { useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselQuickEdit } from "@/components/carousels/carousel-card";
 import { ATTENTION_COLOR, CarouselCover, FlagChip, StatusDot } from "@/components/carousels/carousel-parts";
+import { CardShots } from "@/components/card-shots";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,9 @@ export function CarouselViewer({
   const togglePublished = () => {
     if (publishedStatus) store.marks(carousel, { published: !isPublished });
   };
+
+  // Statistics appear after the carousel is out: then the block stands above the links, before that — under them.
+  const shots = <CardShots key={`shots-${carousel.id}`} kind="carousel" id={carousel.id} className={isPublished ? "mt-4" : "mt-2"} />;
 
   return (
     <Sheet open={open} onClose={confirmDelete ? () => undefined : onClose} bare className="sm:max-w-[980px]">
@@ -219,8 +223,10 @@ export function CarouselViewer({
 
           {carousel.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{carousel.notes}</p> : null}
 
+          {isPublished ? shots : null}
+
           {links.length ? (
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <div className={cn("grid gap-2 sm:grid-cols-2", isPublished ? "mt-2" : "mt-4")}>
               {links.map((link) => {
                 const Icon = LINK_ICON[link.key];
                 return (
@@ -243,6 +249,8 @@ export function CarouselViewer({
           ) : !store.editable ? (
             <div className="mt-4 text-[14px] text-[var(--ink-faint)]">Ссылок пока нет</div>
           ) : null}
+
+          {isPublished ? null : shots}
 
           {store.editable ? <CarouselQuickEdit carousel={carousel} className="mt-4 rounded-[22px] bg-[rgba(18,17,19,.035)] p-4" /> : null}
 

@@ -3,6 +3,7 @@
 import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { removeAllCardShots } from "@/lib/card-shots.server";
 import { prepareStoredCovers, removeStoredCoversIfUnused } from "@/lib/cover-store.server";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
@@ -233,6 +234,7 @@ export async function deleteCardAction(formData: FormData): Promise<ActionResult
     cardId: id,
     reason: "card-deleted"
   });
+  after(() => removeAllCardShots("card", id));
 
   await refreshAll();
   return ok("Удалено");

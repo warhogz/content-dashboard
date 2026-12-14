@@ -3,6 +3,7 @@
 import { canEdit } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { removeAllCardShots } from "@/lib/card-shots.server";
 import { prepareStoredCovers } from "@/lib/cover-store.server";
 import { CAROUSEL_SLUG, formatCarouselNumber, normalizeFlags } from "@/lib/carousels";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
@@ -223,6 +224,7 @@ export async function deleteCarouselAction(id: string): Promise<ActionResult> {
 
   const { error } = await writer.supabase.from("carousels").delete().eq("id", id);
   if (error) return fail(error.message);
+  after(() => removeAllCardShots("carousel", id));
 
   refresh();
   return { ok: true, message: "Карусель удалена" };

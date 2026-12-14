@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, Copy, Plus, X, Send, CopyPlus, Eye, EyeOff, FlaskConical, FolderOpen, Link2, Pencil, Pin, PinOff, RotateCcw, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { CardShots } from "@/components/card-shots";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PublishSwitch, ReelCover, StateDot } from "@/components/reels/reel-card";
 import { ACCOUNT_LABEL } from "@/components/account-context";
@@ -215,6 +216,9 @@ export function ReelViewer({
     ? "bg-[linear-gradient(135deg,rgba(222,138,69,.08),rgba(241,174,116,.16))] shadow-[inset_0_0_0_1px_rgba(201,105,42,.22)]"
     : "bg-[linear-gradient(135deg,rgba(47,125,79,.07),rgba(109,191,139,.16))] shadow-[inset_0_0_0_1px_rgba(47,125,79,.22)]";
 
+  // Statistics appear after the reel is out: then the block stands above the links, before that — under them.
+  const shots = <CardShots key={`shots-${card.id}`} kind="card" id={card.id} className="min-w-0 sm:col-span-2" />;
+
   return (
     <Sheet open={open} onClose={onClose} bare className="sm:max-w-[960px]">
       <div className="grid gap-0 p-2 sm:grid-cols-[minmax(0,400px)_minmax(0,1fr)] sm:gap-7 sm:p-3.5">
@@ -312,9 +316,11 @@ export function ReelViewer({
           {card.notes ? <p className="mt-3 whitespace-pre-wrap rounded-[18px] bg-[rgba(18,17,19,.035)] px-4 py-3 text-[14px] leading-relaxed">{card.notes}</p> : null}
 
           <div className="mt-4 grid gap-2 pt-1 sm:mt-auto sm:grid-cols-2 sm:pt-5">
+            {published ? shots : null}
             {download ? <LinkRow href={download} download icon={<ArrowDownToLine className="h-[17px] w-[17px]" />} label="Скачать видео" action={<ArrowDownToLine className="h-4 w-4" />} /> : null}
             {card.link ? <LinkRow href={card.link} icon={<FolderOpen className="h-[17px] w-[17px]" />} label="Папка в Dropbox" action={<ArrowUpRight className="h-4 w-4" />} /> : null}
             <RefRow key={`${card.id}|${card.ref_url || ""}`} card={card} editable={editable} actions={actions} />
+            {published ? null : shots}
           </div>
 
           {editable ? (
