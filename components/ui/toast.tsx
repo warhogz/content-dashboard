@@ -13,12 +13,16 @@ export function ToastProvider({ children }: React.PropsWithChildren) {
 
   const push = React.useCallback((toast: Omit<ToastItem, "id">) => {
     const id = crypto.randomUUID();
-    setItems((prev) => [...prev, { ...toast, id }]);
+    // The same message again replaces the one on screen instead of piling up.
+    setItems((prev) => [...prev.filter((t) => t.title !== toast.title || t.description !== toast.description), { ...toast, id }]);
     window.setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 3000);
   }, []);
 
+  // One object for good: a new one on every message would restart every effect that uses it.
+  const value = React.useMemo(() => ({ push }), [push]);
+
   return (
-    <ToastContext.Provider value={{ push }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div className="fixed bottom-[calc(var(--tabbar-h)+16px+env(safe-area-inset-bottom))] left-1/2 z-[60] flex w-[min(92vw,380px)] -translate-x-1/2 flex-col gap-2 md:bottom-6 md:left-auto md:right-6 md:translate-x-0">
         {items.map((item) => (
