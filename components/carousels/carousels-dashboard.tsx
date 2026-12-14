@@ -666,7 +666,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
             <Tile
               className="t-green"
               active={Boolean(readyStatus && statusFilter === readyStatus.id)}
-              onClick={() => readyStatus && setStatusFilter(statusFilter === readyStatus.id ? "" : readyStatus.id)}
+              onClick={() => readyStatus && setStatusFilter(readyStatus.id)}
               index={5}
             >
               <TileHead icon={<CircleCheck className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Готовы" sub="к публикации" />
@@ -704,7 +704,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
             <Tile
               className="t-glass"
               active={Boolean(publishedStatus && statusFilter === publishedStatus.id)}
-              onClick={() => publishedStatus && setStatusFilter(statusFilter === publishedStatus.id ? "" : publishedStatus.id)}
+              onClick={() => publishedStatus && setStatusFilter(publishedStatus.id)}
               index={7}
             >
               <TileHead
@@ -796,7 +796,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                     type="button"
                     className="chip"
                     data-active={statusFilter === status.id}
-                    onClick={() => setStatusFilter(statusFilter === status.id ? "" : status.id)}
+                    onClick={() => setStatusFilter(status.id)}
                   >
                     <StatusDot color={status.color} size={7} />
                     {status.title}

@@ -45,6 +45,7 @@ import {
   slotKey,
   visibleWeeks,
   weekFilledCount,
+  weekToOpen,
   type PlanCard,
   type PlanSnapshot,
   type SlotPos,
@@ -472,8 +473,11 @@ export function AdminPlan({
     openWeek(next);
     window.scrollTo({ top: 0 });
   };
-  // «Неделя» opens this week; in another month, its first week with something planned.
-  const weekToShow = () => mondayOf(current.month === month ? current.week : weeks.find((week) => weekFilledCount(slots, account, month, week)) ?? weeks[0]);
+  // «Неделя» opens the week people look for (see weekToOpen); in another month, its first week with something planned.
+  const weekToShow = () => {
+    const here = current.month === month ? undefined : weeks.find((week) => weekFilledCount(slots, account, month, week));
+    return here ? mondayOf(here) : weekToOpen(slots, account, today);
+  };
   const isNow = only ? current.month === month && current.week === only : current.month === month;
   const period = only ? weekRangeRu(month, only) : monthTitleRu(month);
   const link = monday ? planWeekPath(monday, account) : `/plan?month=${month}&${ACCOUNT_PARAM}=${accountToParam(account)}`;

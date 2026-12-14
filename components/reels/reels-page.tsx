@@ -340,10 +340,17 @@ export function ReelsPage({
   const viewed = viewerId ? items.find((card) => card.id === viewerId) ?? null : null;
   const filtersOn = show !== "all" || Boolean(typeId) || Boolean(query);
 
-  /** Opens a tile: the address changes, the page itself stays (no waiting). The open tile closes back to all reels. */
+  /**
+   * Opens a tile: the address changes, the page itself stays (no waiting).
+   * Tapping the open tile again does not close it: «‹ Все ролики» leads back.
+   */
   const tilesRef = useRef<HTMLElement>(null);
   const openSection = (next: ReelSection | null) => {
-    const target = next === section ? null : next;
+    const target = next;
+    if (target && target === section) {
+      tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     const path = reelSectionPath(target, editable);
     window.history.pushState(null, "", target ? `${path}?${ACCOUNT_PARAM}=${accountToParam(account)}` : path);
     setTypeId("");

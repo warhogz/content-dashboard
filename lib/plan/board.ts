@@ -1,4 +1,4 @@
-import { monthWeeks, planDate, plannerDayOrder, plannerWeekOrder } from "@/lib/plan/dates";
+import { monthWeeks, planDate, plannerDayOrder, plannerWeekOrder, planWeekPlace, shiftMonday, toIsoDate } from "@/lib/plan/dates";
 import { isReelType } from "@/lib/reels";
 import { ARCHIVE_STATUS_SLUG, type CarouselRow, type PlannedDay, type PlannedWeek, type ProjectKey } from "@/lib/types";
 
@@ -267,4 +267,29 @@ export function monthStats(slots: PlanSlots, account: ProjectKey, month: string,
   }
   const total = weeks.length * plannerDayOrder.length;
   return { planned, total, backups, empty: total - planned };
+}
+
+/**
+ * Which week «Неделя» opens by itself (its Monday), so nobody has to look for it:
+ * this week if something stands in it; else the last filled week before it; else the nearest filled one ahead;
+ * with an empty plan, this week. On Saturday and Sunday the coming week goes first, as in «Эта неделя» on the main page.
+ */
+export function weekToOpen(slots: PlanSlots, account: ProjectKey, today: string) {
+  const current = planWeekPlace(today)!.monday;
+  const filled = new Set<string>();
+  for (const key of Object.keys(slots)) {
+    const ref = parseSlotKey(key);
+    const monday = ref.account === account ? planDate(ref.month, ref.week, "monday") : null;
+    if (monday) filled.add(toIsoDate(monday));
+  }
+  const next = shiftMonday(current, 1);
+  if (today >= toIsoDate(addDays(current, 5)) && filled.has(next)) return next;
+  if (filled.has(current)) return current;
+  const mondays = Array.from(filled).sort();
+  return mondays.filter((monday) => monday < current).at(-1) ?? mondays.find((monday) => monday > current) ?? current;
+}
+
+function addDays(iso: string, days: number) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(year, month - 1, day + days);
 }
