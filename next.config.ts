@@ -11,8 +11,8 @@ const nextConfig: NextConfig = {
   // the page switches between them without loading, and a refresh from the server keeps what is open.
   async rewrites() {
     return [
-      { source: "/:section(new|ready|trial|trash)", destination: "/?section=:section" },
-      { source: "/admin/:section(new|ready|trial|trash)", destination: "/admin?section=:section" },
+      { source: "/:section(new|ready|trial|creative|postponed|trash)", destination: "/?section=:section" },
+      { source: "/admin/:section(new|ready|trial|creative|postponed|trash)", destination: "/admin?section=:section" },
       { source: "/plan/:week", destination: "/plan?week=:week" },
       { source: "/admin/plan/:week", destination: "/admin/plan?week=:week" }
     ];

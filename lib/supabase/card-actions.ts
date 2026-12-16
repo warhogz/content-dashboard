@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { removeAllCardShots } from "@/lib/card-shots.server";
 import { prepareStoredCovers, removeStoredCoversIfUnused } from "@/lib/cover-store.server";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
-import { cleanRefUrl, READY_STATUS_SLUG, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { cleanRefUrl, isShelf, SHELF_STATUSES, stateSlug, type ReelState } from "@/lib/reels";
 import { ARCHIVE_STATUS_SLUG, type CardAspectRatio, type CardCropMode, type ProjectKey } from "@/lib/types";
 
 type ActionResult = { ok: true; message: string } | { ok: false; message: string };
@@ -389,12 +389,30 @@ export async function toggleCardArchivedAction(formData: FormData): Promise<Acti
 
 /* ---------- Reels: state (ready / trial / trash) and the "published" mark ---------- */
 
-async function statusIdBySlug(supabase: NonNullable<Awaited<ReturnType<typeof getService>>>, slug: string) {
+type Service = NonNullable<ReturnType<typeof createSupabaseServiceClient>>;
+
+async function statusIdBySlug(supabase: Service, slug: string) {
   const { data } = await supabase.from("statuses").select("id").eq("slug", slug).maybeSingle();
   return (data?.id as string | undefined) ?? null;
 }
 
-// Moves a reel between «Готов к публикации», «Пробный режим» and «Корзина». Needs sign-in.
+/** The status of a state. «Креативы» and «Отложенные» are added to the database the first time they are needed. */
+async function stateStatusId(supabase: Service, state: Exclude<ReelState, "trash">) {
+  const slug = stateSlug(state);
+  const found = await statusIdBySlug(supabase, slug);
+  if (found || !isShelf(state)) return found;
+  const { data: last } = await supabase.from("statuses").select("sort_order").order("sort_order", { ascending: false }).limit(1).maybeSingle();
+  const shelf = SHELF_STATUSES[state];
+  await supabase
+    .from("statuses")
+    .insert({ title: shelf.title, slug: shelf.slug, color: shelf.color, sort_order: Number(last?.sort_order ?? 0) + 1, is_active: true, show_on_public: true });
+  // Two people at once: one insert wins, both read the same row.
+  return statusIdBySlug(supabase, slug);
+}
+
+const stateTitle = (state: Exclude<ReelState, "trash">) => (state === "trial" ? "Пробный режим" : isShelf(state) ? SHELF_STATUSES[state].title : "Готов к публикации");
+
+// Moves a reel between «Готов к публикации», «Пробный режим», «Креативы», «Отложенные» and «Корзина». Needs sign-in.
 export async function setReelStateAction(id: string, state: ReelState): Promise<ActionResult> {
   const supabase = await getService();
   if (!supabase) return fail(NO_ACCESS);
@@ -411,38 +429,43 @@ export async function setReelStateAction(id: string, state: ReelState): Promise<
     return ok("Перенесено в корзину");
   }
 
-  const slug = state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG;
-  const statusId = await statusIdBySlug(supabase, slug);
-  if (!statusId) return fail(state === "trial" ? "Нет статуса «Пробный режим» — запусти redesign-reels.sql" : "Нет статуса «Готов к публикации»");
+  const statusId = await stateStatusId(supabase, state);
+  if (!statusId) return fail(`Нет статуса «${stateTitle(state)}»`);
 
   const { error } = await supabase
     .from("cards")
     .update({ status_id: statusId, is_archived: false, archived_at: null, archived_from_status_id: null })
     .eq("id", id);
   if (error) return fail(error.message);
-  return ok(state === "trial" ? "Перенесено в «Пробный режим»" : "Перенесено в «Готов к публикации»");
+  return ok(`Перенесено в «${stateTitle(state)}»`);
 }
 
-// «Пробный режим» from the opened reel. Like the «Опубликовано» mark it works without signing in,
-// so it can only move a reel that is not in the trash between «Готов к публикации» and «Пробный режим».
-export async function setReelTrialAction(id: string, trial: boolean): Promise<ActionResult> {
+// «Пробный режим», «Креативы», «Отложенные» and back to «Готов к публикации» from the opened reel.
+// Like the «Опубликовано» mark it works without signing in, so it never touches a reel in the trash
+// and cannot put one there.
+export async function setReelPlaceAction(id: string, state: Exclude<ReelState, "trash">): Promise<ActionResult> {
   if (!hasSupabase()) return fail("Supabase не настроен: в локальном просмотре изменение не сохраняется");
   const supabase = createSupabaseServiceClient();
   if (!supabase) return fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("ID not found");
+  if (!["ready", "trial", "creative", "postponed"].includes(state)) return fail("Так перенести нельзя");
 
   const { data: card } = await supabase.from("cards").select("is_archived, status_id").eq("id", id).maybeSingle();
   if (!card) return fail("Ролик не найден");
   if (card.is_archived) return fail("Ролик в корзине");
-
-  const statusId = await statusIdBySlug(supabase, trial ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG);
-  if (!statusId) return fail(trial ? "Нет статуса «Пробный режим» — запусти redesign-reels.sql" : "Нет статуса «Готов к публикации»");
   const archiveId = await statusIdBySlug(supabase, ARCHIVE_STATUS_SLUG);
   if (archiveId && card.status_id === archiveId) return fail("Ролик в корзине");
 
+  const statusId = await stateStatusId(supabase, state);
+  if (!statusId) return fail(`Нет статуса «${stateTitle(state)}»`);
+
   const { error } = await supabase.from("cards").update({ status_id: statusId }).eq("id", id);
   if (error) return fail(error.message);
-  return ok(trial ? "Перенесено в «Пробный режим»" : "Перенесено в «Готов к публикации»");
+  return ok(`Перенесено в «${stateTitle(state)}»`);
+}
+
+export async function setReelTrialAction(id: string, trial: boolean): Promise<ActionResult> {
+  return setReelPlaceAction(id, trial ? "trial" : "ready");
 }
 
 // The «Опубликовано» mark. By the owner's choice it works without signing in,

@@ -8,14 +8,14 @@ import { ReelCover } from "@/components/reels/reel-card";
 import { ReelEditor } from "@/components/reels/reel-editor";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { useToast } from "@/components/ui/toast";
-import { formatLabel, isReelType, READY_STATUS_SLUG, reelState, shortDate, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { formatLabel, isReelType, reelState, reelStateChange, shortDate, stateMessage, type ReelState } from "@/lib/reels";
 import {
   deleteCardAction,
   duplicateCardAction,
   setReelPublishedAction,
   setReelRefAction,
   setReelStateAction,
-  setReelTrialAction,
+  setReelPlaceAction,
   toggleCardHiddenAction,
   toggleCardPinnedAction
 } from "@/lib/supabase/card-actions";
@@ -125,26 +125,10 @@ export function FeedPostsSection({ data, editable }: { data: FeedPostsData; edit
       setState: (card, state: ReelState) => {
         const current = stateOf(card);
         if (current === state) return;
-        // Without sign-in a post can only move between «Готов» and «Пробный режим», as reels do.
-        const trashMove = state === "trash" || current === "trash";
-        if (trashMove && !editable) return;
-        const nowIso = new Date().toISOString();
-        const change: Partial<ContentCard> =
-          state === "trash"
-            ? { is_archived: true, archived_at: nowIso, archived_from_status_id: card.status_id }
-            : {
-                is_archived: false,
-                archived_at: null,
-                archived_from_status_id: null,
-                status_id: data.statuses.find((status) => status.slug === (state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG))?.id ?? card.status_id
-              };
-        const save = () => (editable ? setReelStateAction(card.id, state) : setReelTrialAction(card.id, state === "trial"));
-        run(
-          card,
-          change,
-          save,
-          state === "trash" ? "Перенесено в корзину" : current === "trash" ? "Возвращено из корзины" : state === "trial" ? "Теперь в «Пробном режиме»" : "Теперь «Готов к публикации»"
-        );
+        // Without sign-in a post moves like a reel: not to or from the trash.
+        if (!editable && (state === "trash" || current === "trash")) return;
+        const save = () => (state === "trash" || editable ? setReelStateAction(card.id, state) : setReelPlaceAction(card.id, state));
+        run(card, reelStateChange(card, state, data.statuses), save, stateMessage(state, current, false));
       },
       edit: (card) => {
         setOpenId(null);

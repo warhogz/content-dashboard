@@ -2,19 +2,26 @@ import type { ProjectKey } from "@/lib/types";
 
 /*
   Addresses that can be sent to someone.
-  The Reels page has a section per tile: /new, /ready, /trial, /trash (and the same under /admin).
+  The Reels page has a section per tile: /new, /ready, /trial, and the tile «Другое» holds three:
+  /creative, /postponed, /trash (and the same under /admin).
   The account (LA / Mena) lives in a cookie of each phone, so a link that must open the same thing
   for everyone carries it: ?account=la | mena.
 */
 
-export type ReelSection = "new" | "ready" | "trial" | "trash";
+export type ReelSection = "new" | "ready" | "trial" | "creative" | "postponed" | "trash";
 
 export const REEL_SECTION_TITLE: Record<ReelSection, string> = {
   new: "Новые",
   ready: "Готовы к публикации",
   trial: "Пробный режим",
+  creative: "Креативы",
+  postponed: "Отложенные",
   trash: "Корзина"
 };
+
+/** The sections behind the tile «Другое», in the order they are shown. */
+export const OTHER_SECTIONS = ["creative", "postponed", "trash"] as const satisfies readonly ReelSection[];
+export const isOtherSection = (section: ReelSection | null): section is (typeof OTHER_SECTIONS)[number] => (OTHER_SECTIONS as readonly string[]).includes(section ?? "");
 
 const isReelSection = (value: string): value is ReelSection => Object.hasOwn(REEL_SECTION_TITLE, value);
 

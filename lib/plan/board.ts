@@ -57,9 +57,12 @@ export function isTrashCard(card: PlanCard) {
 export function planLibrary(cards: PlanCard[]) {
   const newestFirst = (a: PlanCard, b: PlanCard) => ((a.created_at || "") < (b.created_at || "") ? 1 : -1);
   const usable = cards.filter((card) => !card.published_at && !(card.kind === "carousel" && card.is_archived));
-  const live = usable.filter((card) => !isTrashCard(card)).sort(newestFirst);
+  // Reels put aside into «Креативы» / «Отложенные» come after those in work, before the trash.
+  const aside = (card: PlanCard) => card.kind !== "carousel" && (card.status_slug === "creative" || card.status_slug === "postponed");
+  const live = usable.filter((card) => !isTrashCard(card) && !aside(card)).sort(newestFirst);
+  const putAside = usable.filter((card) => !isTrashCard(card) && aside(card)).sort(newestFirst);
   const trash = usable.filter(isTrashCard).sort(newestFirst);
-  return [...live, ...trash].map((card) => card.id);
+  return [...live, ...putAside, ...trash].map((card) => card.id);
 }
 
 export type SlotPos = 0 | 1 | 2;

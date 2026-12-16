@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, Copy, Plus, X, Send, CopyPlus, Eye, EyeOff, FlaskConical, FolderOpen, Link2, Pencil, Pin, PinOff, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, Clock, Copy, Plus, X, Send, CopyPlus, Eye, EyeOff, FlaskConical, FolderOpen, Lightbulb, Link2, Pencil, Pin, PinOff, RotateCcw, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { CardShots } from "@/components/card-shots";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PublishSwitch, ReelCover, StateDot } from "@/components/reels/reel-card";
 import { ACCOUNT_LABEL } from "@/components/account-context";
-import { cleanRefUrl, downloadUrl, formatLabel, REEL_STATES, reelStateMeta, refNeedsCleaning, shortDate, stateDate, type ReelState } from "@/lib/reels";
+import { cleanRefUrl, downloadUrl, formatLabel, REEL_STATES, reelStateMeta, refNeedsCleaning, shortDate, stateDate, WORK_STATES, type ReelState } from "@/lib/reels";
 import { cn } from "@/lib/utils";
 import type { CardTypeRow, ContentCard } from "@/lib/types";
 
@@ -25,14 +25,16 @@ export type ReelActions = {
   setRef: (card: ContentCard, url: string) => Promise<boolean>;
 };
 
-export function StateSwitch({ value, onChange, states = REEL_STATES }: { value: ReelState; onChange: (state: ReelState) => void; states?: typeof REEL_STATES }) {
-  const index = Math.max(0, states.findIndex((state) => state.value === value));
+export function StateSwitch({ value, onChange, states = WORK_STATES }: { value: ReelState; onChange: (state: ReelState) => void; states?: typeof REEL_STATES }) {
+  const found = states.findIndex((state) => state.value === value);
+  const index = Math.max(0, found);
   const count = states.length;
   return (
     <div className="relative grid rounded-full bg-[rgba(18,17,19,.05)] p-1" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Статус">
+      {/* No pill when the reel is in none of these (in «Креативы» or «Отложенные»). */}
       <span
-        className="absolute bottom-1 top-1 rounded-full bg-white shadow-[0_1px_2px_rgba(18,17,19,.08),0_4px_12px_-4px_rgba(18,17,19,.15)] transition-[left] duration-500 [transition-timing-function:var(--spring)]"
-        style={{ left: `calc(4px + ${index} * (100% - 8px) / ${count})`, width: `calc((100% - 8px) / ${count})` }}
+        className="absolute bottom-1 top-1 rounded-full bg-white shadow-[0_1px_2px_rgba(18,17,19,.08),0_4px_12px_-4px_rgba(18,17,19,.15)] transition-[left,opacity] duration-500 [transition-timing-function:var(--spring)]"
+        style={{ left: `calc(4px + ${index} * (100% - 8px) / ${count})`, width: `calc((100% - 8px) / ${count})`, opacity: found < 0 ? 0 : 1 }}
       />
       {states.map((state) => {
         const active = state.value === value;
@@ -52,6 +54,28 @@ export function StateSwitch({ value, onChange, states = REEL_STATES }: { value: 
       })}
     </div>
   );
+}
+
+function ShelfButton({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-12 min-w-0 items-center gap-2.5 rounded-[18px] bg-white px-4 text-left text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--hair)] transition hover:shadow-[inset_0_0_0_1px_var(--hair-strong)] active:scale-[.98]"
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+/** «Креативы» and «Отложенные»: anyone can put a reel there and take it back, without signing in. */
+function ShelfButtons({ card, state, actions }: { card: ContentCard; state: ReelState; actions: ReelActions }) {
+  if (state === "trash") return null;
+  const creative = <ShelfButton key="creative" icon={<Lightbulb className="h-4 w-4 shrink-0" style={{ color: reelStateMeta("creative").color }} />} label="В креативы" onClick={() => actions.setState(card, "creative")} />;
+  const postpone = <ShelfButton key="postponed" icon={<Clock className="h-4 w-4 shrink-0" style={{ color: reelStateMeta("postponed").color }} />} label="Отложить" onClick={() => actions.setState(card, "postponed")} />;
+  const back = <ShelfButton key="back" icon={<RotateCcw className="h-4 w-4 shrink-0 text-[var(--state-ready)]" />} label="Вернуть в работу" onClick={() => actions.setState(card, "ready")} />;
+  return <div className="mt-2 grid grid-cols-2 gap-2">{state === "creative" ? [back, postpone] : state === "postponed" ? [back, creative] : [creative, postpone]}</div>;
 }
 
 function Info({ label, value }: { label: string; value: React.ReactNode }) {
@@ -301,9 +325,12 @@ export function ReelViewer({
             </button>
           ) : null}
 
+          {/* Posts from the old feed have no place for these; reels do. */}
+          {kind === "post" ? null : <ShelfButtons card={card} state={state} actions={actions} />}
+
           {editable ? (
             <div className="mt-3">
-              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} states={REEL_STATES} />
+              <StateSwitch value={state} onChange={(next) => actions.setState(card, next)} states={WORK_STATES} />
             </div>
           ) : null}
 

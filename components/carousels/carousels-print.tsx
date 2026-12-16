@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, FileDown } from "lucide-react";
 import { ACCOUNT_LABEL } from "@/components/account-context";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
-import { CAROUSEL_LINKS, CAROUSEL_SLUG, daysInStatus, flagMeta, formatCarouselNumber, formatShortDate, plural, slidesLabel } from "@/lib/carousels";
+import { CAROUSEL_LINKS, CAROUSEL_SLUG, daysInStatus, flagMeta, formatCarouselNumber, formatShortDate, plural, shownFlags, slidesLabel } from "@/lib/carousels";
 import type { CarouselRow, CarouselStatusRow, ProjectKey } from "@/lib/types";
 
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -150,7 +150,7 @@ export function CarouselsPrint({ carousels, statuses, account }: { carousels: Ca
                       {status?.title || "Без статуса"}
                     </span>
                     {isPublished && carousel.published_at ? <span className="rounded-full bg-[#8f3a50] px-[2.5mm] py-[1mm] text-white">Вышла {formatShortDate(carousel.published_at)}</span> : null}
-                    {carousel.flags.map((flag) =>
+                    {shownFlags(carousel.flags).map((flag) =>
                       flag === "urgent" ? (
                         <span key={flag} className="rounded-full bg-[#d4434a] px-[2.5mm] py-[1mm] text-white">
                           срочно

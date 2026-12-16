@@ -1,9 +1,13 @@
 import { BloggerRow, CardTypeRow, ContentCard, DEFAULT_STATUS_SEED, DEFAULT_TYPE_SEED, StatusRow } from "@/lib/types";
+import { SHELF_STATUSES } from "@/lib/reels";
 
-const statuses: StatusRow[] = DEFAULT_STATUS_SEED.map((status, index) => ({
-  ...status,
-  id: `status-${index + 1}`
-}));
+// «Креативы» (status-3) and «Отложенные» (status-4) are added by the site itself in the real database.
+const statuses: StatusRow[] = [...DEFAULT_STATUS_SEED, ...Object.values(SHELF_STATUSES).map((shelf, index) => ({ ...shelf, sort_order: 3 + index, is_active: true, show_on_public: true }))].map(
+  (status, index) => ({
+    ...status,
+    id: `status-${index + 1}`
+  })
+);
 
 const types: CardTypeRow[] = DEFAULT_TYPE_SEED.map((type, index) => ({
   ...type,
@@ -24,7 +28,7 @@ const demoImages = [
   "photo-1617806118233-18e1de247200",
   "photo-1600573472550-8090b5e0745e"
 ];
-const demo: Array<[string, string | null, "main" | "mena", number, "ready" | "trial" | "trash", boolean, string | null]> = [
+const demo: Array<[string, string | null, "main" | "mena", number, "ready" | "trial" | "creative" | "postponed" | "trash", boolean, string | null]> = [
   ["Kitchen Verde Alpi", "Florence", "main", 1, "ready", false, null],
   ["Fire Lounge — вечерний свет", "Dona Rosa", "main", 2, "trial", false, "https://www.instagram.com/reel/C9xAbCdEf12/?igsh=MTc4bWx6dWZ0"],
   ["Brass Living Room", "Golovinski", "main", 4, "trial", true, "https://www.instagram.com/reel/C8kLmNoPq34/"],
@@ -34,7 +38,9 @@ const demo: Array<[string, string | null, "main" | "mena", number, "ready" | "tr
   ["Staircases — детали", null, "main", 20, "trial", false, null],
   ["Soft Forms", "Club Villa", "main", 25, "ready", true, null],
   ["Dubai Marina — гостиная", "Marina", "mena", 3, "ready", false, null],
-  ["Palm Villa — спальня", "Palm", "mena", 11, "trial", false, null]
+  ["Palm Villa — спальня", "Palm", "mena", 11, "trial", false, null],
+  ["Marble Bath — идея для рекламы", "Florence", "main", 6, "creative", false, null],
+  ["Garden Pavilion", "Club Villa", "main", 14, "postponed", false, null]
 ];
 
 const rawCards: ContentCard[] = demo.map(([title, project, account, daysAgo, state, published, ref], index) => {
@@ -44,7 +50,7 @@ const rawCards: ContentCard[] = demo.map(([title, project, account, daysAgo, sta
     title,
     project_key: account,
     type_id: index === 3 ? "type-2" : "type-1",
-    status_id: state === "trial" ? "status-2" : "status-1",
+    status_id: state === "trial" ? "status-2" : state === "creative" ? "status-3" : state === "postponed" ? "status-4" : "status-1",
     link: "https://www.dropbox.com/scl/fo/demo/demo?rlkey=demo",
     thumbnail_url: `https://images.unsplash.com/${demoImages[index % demoImages.length]}?w=720&q=70`,
     aspect_ratio: index === 3 ? "16:9" : "9:16",

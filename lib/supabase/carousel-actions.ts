@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { removeAllCardShots } from "@/lib/card-shots.server";
 import { prepareStoredCovers } from "@/lib/cover-store.server";
-import { CAROUSEL_SLUG, formatCarouselNumber, normalizeFlags } from "@/lib/carousels";
+import { CAROUSEL_SLUG, carouselShelf, formatCarouselNumber, normalizeFlags, withShelf, type CarouselShelf } from "@/lib/carousels";
 import { createSupabaseServiceClient, hasSupabase } from "@/lib/supabase/server";
 import { ARCHIVE_STATUS_SLUG, CarouselRow, CarouselStatusRow, ProjectKey } from "@/lib/types";
 import { slugify } from "@/lib/utils";
@@ -185,11 +185,17 @@ export async function updateCarouselAction(id: string, patch: CarouselPatch): Pr
 
   const { data: existing, error: loadError } = await supabase
     .from("carousels")
-    .select("status_id, ready_at, published_at")
+    .select("status_id, ready_at, published_at, flags")
     .eq("id", id)
     .maybeSingle();
   if (loadError) return fail(loadError.message);
   if (!existing) return fail("Карусель не найдена");
+
+  // New labels keep the hidden mark of «Креативы» / «Отложенные» the carousel already has.
+  if (Array.isArray(values.flags)) {
+    const flags = values.flags as string[];
+    values.flags = withShelf(flags, carouselShelf({ flags }) ?? carouselShelf({ flags: normalizeFlags(existing.flags) }));
+  }
 
   let newStatus: CarouselStatusRow | null = null;
   if (values.status_id && values.status_id !== existing.status_id) {
@@ -371,7 +377,7 @@ export async function deleteCarouselStatusAction(id: string): Promise<ActionResu
  * marks on reels, they work without signing in, so this touches only the status (Готово ↔ Опубликовано)
  * and the «trial» label.
  */
-export async function setCarouselMarksAction(id: string, change: { published?: boolean; trial?: boolean }): Promise<ActionResult<CarouselRow>> {
+export async function setCarouselMarksAction(id: string, change: { published?: boolean; trial?: boolean; shelf?: CarouselShelf | null }): Promise<ActionResult<CarouselRow>> {
   if (!hasSupabase()) return fail("Supabase не настроен: в локальном просмотре изменение не сохраняется");
   const supabase = createSupabaseServiceClient();
   if (!supabase) return fail("Нет ключа SUPABASE_SERVICE_ROLE_KEY");
@@ -402,6 +408,12 @@ export async function setCarouselMarksAction(id: string, change: { published?: b
     values.flags = normalizeFlags(change.trial ? ["trial", ...flags] : flags);
   }
 
+  // «Креативы» / «Отложенные» and back to work: only the hidden mark among the labels changes.
+  if (change.shelf !== undefined) {
+    if (change.shelf !== null && change.shelf !== "creative" && change.shelf !== "postponed") return fail("Так перенести нельзя");
+    values.flags = withShelf((values.flags as string[] | undefined) ?? normalizeFlags(existing.flags), change.shelf);
+  }
+
   if (!Object.keys(values).length) return fail("Нечего менять");
   const { data, error } = await supabase.from("carousels").update(values).eq("id", id).select("*").single();
   if (error) return fail(error.message);
@@ -409,7 +421,11 @@ export async function setCarouselMarksAction(id: string, change: { published?: b
 
   refresh();
   const message =
-    typeof change.published === "boolean"
+    change.shelf !== undefined
+      ? change.shelf
+        ? `Перенесено в «${change.shelf === "creative" ? "Креативы" : "Отложенные"}»`
+        : "Вернули в работу"
+      : typeof change.published === "boolean"
       ? change.published
         ? "Отмечено: опубликована"
         : "Отметка снята"

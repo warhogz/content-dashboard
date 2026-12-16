@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, CalendarDays, ChevronLeft, CircleCheck, FileDown, FlaskConical, ImageOff, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronLeft, CircleCheck, FileDown, FlaskConical, ImageOff, Layers, Plus, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
 import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
@@ -15,13 +15,13 @@ import { useCountUp } from "@/components/use-count-up";
 import { ReelCard, ReelCover } from "@/components/reels/reel-card";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { ReelEditor } from "@/components/reels/reel-editor";
-import { deleteCardAction, duplicateCardAction, setReelPublishedAction, setReelRefAction, setReelStateAction, setReelTrialAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
-import { isNewReel, isReelType, NEW_FOR_DAYS, READY_STATUS_SLUG, reelState, sortReels, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { deleteCardAction, duplicateCardAction, setReelPlaceAction, setReelPublishedAction, setReelRefAction, setReelStateAction, toggleCardHiddenAction, toggleCardPinnedAction } from "@/lib/supabase/card-actions";
+import { isNewReel, isReelType, NEW_FOR_DAYS, reelState, reelStateChange, reelStateMeta, sortReels, stateMessage, type ReelState } from "@/lib/reels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { upcomingPlanWeek } from "@/lib/plan/week";
 import { plural } from "@/lib/carousels";
 import { PublishedLight } from "@/components/plan/plan-ui";
-import { ACCOUNT_PARAM, accountToParam, REEL_SECTION_TITLE, reelSectionOf, reelSectionPath, type ReelSection } from "@/lib/sections";
+import { ACCOUNT_PARAM, accountToParam, isOtherSection, OTHER_SECTIONS, REEL_SECTION_TITLE, reelSectionOf, reelSectionPath, type ReelSection } from "@/lib/sections";
 import type { PlanCard, PlanSlots } from "@/lib/plan/board";
 import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, StatusRow } from "@/lib/types";
 
@@ -121,7 +121,7 @@ export function ReelsPage({
   // The open tile and its filter live in the address (/trial?show=posted), so any view can be sent as a link.
   const section = reelSectionOf(usePathname() || "/");
   const showParam = useSearchParams().get(SHOW_PARAM) as Show | null;
-  const showOptions: Show[] = section === "trash" ? ["all"] : section === "ready" || section === "trial" ? ["all", "new", "waiting", "posted"] : ["all", "waiting", "posted"];
+  const showOptions: Show[] = isOtherSection(section) ? ["all"] : section === "ready" || section === "trial" ? ["all", "new", "waiting", "posted"] : ["all", "waiting", "posted"];
   const show: Show = showParam && showOptions.includes(showParam) ? showParam : "all";
   const [typeId, setTypeId] = useState("");
   const [query, setQuery] = useState("");
@@ -148,7 +148,12 @@ export function ReelsPage({
     return d ? `${WEEKDAYS[d.weekday]}, ${d.day} ${MONTHS_GEN[d.month]}` : "";
   }, [now]);
 
-  const live = useMemo(() => scoped.filter((card) => stateOf(card) !== "trash"), [scoped, stateOf]);
+  // In work: «Готов» and «Пробный режим». Креативы, Отложенные and the trash live behind the tile «Другое».
+  const inWork = useCallback((card: ContentCard) => {
+    const state = stateOf(card);
+    return state === "ready" || state === "trial";
+  }, [stateOf]);
+  const live = useMemo(() => scoped.filter(inWork), [scoped, inWork]);
   // «Выложен» = has a published mark. In «Пробный режим» that means posted as a trial reel,
   // in «Готов» it means posted for everyone («Опубликован»).
   const publishedCount = useMemo(() => live.filter((card) => card.published_at && stateOf(card) === "ready").length, [live, stateOf]);
@@ -156,11 +161,11 @@ export function ReelsPage({
   const readyWaiting = useMemo(() => live.filter((card) => !card.published_at && stateOf(card) === "ready").length, [live, stateOf]);
 
   const counts = useMemo(() => {
-    const result: Record<"all" | ReelSection, number> = { all: 0, new: 0, ready: 0, trial: 0, trash: 0 };
+    const result: Record<"all" | ReelSection, number> = { all: 0, new: 0, ready: 0, trial: 0, creative: 0, postponed: 0, trash: 0 };
     for (const card of scoped) {
       const state = stateOf(card);
       result[state] += 1;
-      if (state !== "trash") {
+      if (state === "ready" || state === "trial") {
         result.all += 1;
         if (isNewReel(card, now)) result.new += 1;
       }
@@ -178,7 +183,6 @@ export function ReelsPage({
     return days;
   }, [live, now]);
   const trialCovers = useMemo(() => live.filter((card) => stateOf(card) === "trial" && card.thumbnail_url).slice(0, 3), [live, stateOf]);
-  const trashCovers = useMemo(() => scoped.filter((card) => stateOf(card) === "trash" && card.thumbnail_url).slice(0, 3), [scoped, stateOf]);
   const publishedShare = counts.ready ? publishedCount / counts.ready : 0;
 
   const newestCover = useMemo(() => {
@@ -197,11 +201,10 @@ export function ReelsPage({
   const inSection = useMemo(
     () =>
       scoped.filter((card) => {
-        const state = stateOf(card);
-        if (section === "new") return state !== "trash" && isNewReel(card, now);
-        return section ? state === section : state !== "trash";
+        if (section === "new") return inWork(card) && isNewReel(card, now);
+        return section ? stateOf(card) === section : inWork(card);
       }),
-    [scoped, stateOf, section, now]
+    [scoped, stateOf, inWork, section, now]
   );
 
   const passes = useCallback((card: ContentCard, value: Show) => (value === "new" ? isNewReel(card, now) : value === "posted" ? Boolean(card.published_at) : value === "waiting" ? !card.published_at : true), [now]);
@@ -281,21 +284,12 @@ export function ReelsPage({
 
   const setState = useCallback(
     (card: ContentCard, state: ReelState) => {
-      if (stateOf(card) === state) return;
-      const nowIso = new Date().toISOString();
-      const change: Partial<ContentCard> =
-        state === "trash"
-          ? { is_archived: true, archived_at: nowIso, archived_from_status_id: card.status_id }
-          : {
-              is_archived: false,
-              archived_at: null,
-              archived_from_status_id: null,
-              status_changed_at: nowIso,
-              status_id: statuses.find((status) => status.slug === (state === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG))?.id ?? card.status_id
-            };
-      // Without sign-in a reel can only move between «Готов» and «Пробный режим».
-      const save = () => (editable ? setReelStateAction(card.id, state) : setReelTrialAction(card.id, state === "trial"));
-      run(card, change, save, state === "trash" ? "Перенесено в корзину" : state === "trial" ? "Теперь в «Пробном режиме»" : card.published_at ? "Теперь «Опубликован» для всех" : "Теперь «Готов к публикации»");
+      const from = stateOf(card);
+      if (from === state) return;
+      // Without sign-in a reel moves between «Готов», «Пробный режим», «Креативы» and «Отложенные», not to or from the trash.
+      if (!editable && (state === "trash" || from === "trash")) return;
+      const save = () => (state === "trash" || editable ? setReelStateAction(card.id, state) : setReelPlaceAction(card.id, state));
+      run(card, reelStateChange(card, state, statuses), save, stateMessage(state, from, Boolean(card.published_at)));
     },
     [run, stateOf, statuses, editable]
   );
@@ -345,18 +339,21 @@ export function ReelsPage({
    * Tapping the open tile again does not close it: «‹ Все ролики» leads back.
    */
   const tilesRef = useRef<HTMLElement>(null);
-  const openSection = (next: ReelSection | null) => {
+  const openSection = (next: ReelSection | null, scroll = true) => {
     const target = next;
     if (target && target === section) {
-      tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (scroll) tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
     const path = reelSectionPath(target, editable);
     window.history.pushState(null, "", target ? `${path}?${ACCOUNT_PARAM}=${accountToParam(account)}` : path);
     setTypeId("");
     setQuery("");
-    if (target) tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (target && scroll) tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  // «Другое» opens where something is: Креативы, then Отложенные, then the trash.
+  const otherTotal = counts.creative + counts.postponed + counts.trash;
+  const openOther = () => openSection(isOtherSection(section) ? section : OTHER_SECTIONS.find((item) => counts[item]) ?? "creative");
 
   const setShow = (next: Show) => {
     const url = new URL(window.location.href);
@@ -502,17 +499,17 @@ export function ReelsPage({
           </div>
         </Tile>
 
-        <Tile className="t-glass" active={section === "trash"} onClick={() => openSection("trash")} index={7}>
-          <TileHead icon={<Trash2 className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Корзина" sub="убрали из работы" />
-          <div>
-            <Big value={counts.trash} unit={plural(counts.trash, "ролик", "ролика", "роликов")} />
-            {trashCovers.length ? (
-              <div className="mt-2 hidden -space-x-2.5 sm:flex">
-                {trashCovers.map((card) => (
-                  <ReelCover key={card.id} src={card.thumbnail_url} alt="" className="h-9 w-7 rounded-lg opacity-70 shadow-[0_0_0_2px_rgba(255,255,255,.8)] grayscale" imgClassName="" />
-                ))}
+        <Tile className="t-glass" active={isOtherSection(section)} onClick={openOther} index={7}>
+          <TileHead icon={<Layers className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Другое" sub={otherTotal ? `${otherTotal} ${plural(otherTotal, "ролик", "ролика", "роликов")} вне работы` : "вне работы"} />
+          {/* What is inside, so there is no need to open it to know. */}
+          <div className="grid gap-0.5 sm:gap-1">
+            {OTHER_SECTIONS.map((item) => (
+              <div key={item} className={cn("flex items-center gap-2 text-[12.5px] leading-[22px] sm:text-[14px] sm:leading-[26px]", !counts[item] && "text-[var(--ink-faint)]")}>
+                <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: reelStateMeta(item).color, opacity: counts[item] ? 1 : 0.45 }} />
+                <span className="min-w-0 flex-1 truncate">{REEL_SECTION_TITLE[item]}</span>
+                <span className="font-medium tabular-nums">{counts[item]}</span>
               </div>
-            ) : null}
+            ))}
           </div>
         </Tile>
       </section>
@@ -530,7 +527,16 @@ export function ReelsPage({
                 <ChevronLeft className="h-4 w-4" /> Все ролики
               </button>
             ) : null}
-            {section && showOptions.length > 1 ? <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" /> : null}
+            {section && (showOptions.length > 1 || isOtherSection(section)) ? <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" /> : null}
+            {isOtherSection(section)
+              ? OTHER_SECTIONS.map((item) => (
+                  <button key={item} type="button" className="chip" data-active={section === item} aria-pressed={section === item} onClick={() => openSection(item, false)}>
+                    <span className="h-[7px] w-[7px] rounded-full" style={{ background: reelStateMeta(item).color }} />
+                    {REEL_SECTION_TITLE[item]}
+                    <span className="chip-count">{counts[item]}</span>
+                  </button>
+                ))
+              : null}
             {showOptions.length > 1
               ? showOptions.map((value) => (
                   <button key={value} type="button" className="chip" data-active={show === value} aria-pressed={show === value} onClick={() => setShow(value)}>
@@ -612,7 +618,15 @@ export function ReelsPage({
               <ImageOff className="h-6 w-6" strokeWidth={1.5} />
             </span>
             <div className="display mt-4 text-[28px]">Здесь пока пусто</div>
-            <p className="mt-2 text-[14px] text-[var(--ink-soft)]">{filtersOn ? "Под эти фильтры ничего не подходит." : section ? "В этом разделе нет роликов." : "Роликов в этом аккаунте ещё нет."}</p>
+            <p className="mt-2 max-w-sm text-[14px] text-[var(--ink-soft)]">
+              {filtersOn
+                ? "Под эти фильтры ничего не подходит."
+                : section === "creative" || section === "postponed"
+                  ? `Сюда можно перенести любой ролик: открой его и нажми «${section === "creative" ? "В креативы" : "Отложить"}».`
+                  : section
+                    ? "В этом разделе нет роликов."
+                    : "Роликов в этом аккаунте ещё нет."}
+            </p>
           </div>
         )}
       </section>

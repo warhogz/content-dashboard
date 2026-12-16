@@ -30,6 +30,30 @@ export const CAROUSEL_FLAGS: Array<{ value: CarouselFlag; label: string; color: 
   { value: "waiting_reply", label: "ждём ответа", color: "#eab308" }
 ];
 
+/* ---------- «Креативы» and «Отложенные»: a carousel put aside, out of the board ---------- */
+
+export type CarouselShelf = "creative" | "postponed";
+
+// Kept among the labels as a hidden mark, so no new column is needed; it is never shown as a label.
+export const SHELF_FLAG: Record<CarouselShelf, string> = { creative: "shelf:creative", postponed: "shelf:postponed" };
+export const SHELF_TITLE: Record<CarouselShelf, string> = { creative: "Креативы", postponed: "Отложенные" };
+export const isShelfFlag = (flag: CarouselFlag) => flag.startsWith("shelf:");
+
+export function carouselShelf(carousel: Pick<CarouselRow, "flags">): CarouselShelf | null {
+  if (carousel.flags?.includes(SHELF_FLAG.creative)) return "creative";
+  if (carousel.flags?.includes(SHELF_FLAG.postponed)) return "postponed";
+  return null;
+}
+
+/** The labels to show: without the hidden mark of «Креативы» / «Отложенные». */
+export const shownFlags = (flags: CarouselFlag[]) => flags.filter((flag) => !isShelfFlag(flag));
+
+/** Labels with the carousel moved to `shelf` (null = back to work). */
+export function withShelf(flags: CarouselFlag[], shelf: CarouselShelf | null): CarouselFlag[] {
+  const rest = shownFlags(normalizeFlags(flags));
+  return normalizeFlags(shelf ? [...rest, SHELF_FLAG[shelf]] : rest);
+}
+
 /** Color of a label someone typed in («ждём текст от Ксюши»). */
 export const CUSTOM_FLAG_COLOR = "#c07a2c";
 export const FLAG_MAX_LENGTH = 60;
@@ -58,8 +82,10 @@ export function normalizeFlags(value: unknown): CarouselFlag[] {
     cleaned.push(flag);
   }
   const builtIn = CAROUSEL_FLAGS.map((flag) => flag.value).filter((flag) => cleaned.includes(flag));
-  const custom = cleaned.filter((flag) => !BUILT_IN.has(flag));
-  return [...builtIn, ...custom].slice(0, FLAG_MAX_COUNT);
+  const custom = cleaned.filter((flag) => !BUILT_IN.has(flag) && !isShelfFlag(flag));
+  // The hidden mark of «Креативы» / «Отложенные» is kept whatever the number of labels.
+  const shelf = cleaned.filter(isShelfFlag).slice(0, 1);
+  return [...builtIn, ...custom].slice(0, FLAG_MAX_COUNT).concat(shelf);
 }
 
 export function isCustomFlag(flag: CarouselFlag) {
@@ -73,7 +99,7 @@ export function flagMeta(flag: CarouselFlag) {
 /** Every typed label in use, most used first — offered as ready chips next to the built-in ones. */
 export function customFlags(carousels: Array<Pick<CarouselRow, "flags">>) {
   const counts = new Map<string, number>();
-  for (const carousel of carousels) for (const flag of carousel.flags || []) if (isCustomFlag(flag)) counts.set(flag, (counts.get(flag) || 0) + 1);
+  for (const carousel of carousels) for (const flag of carousel.flags || []) if (isCustomFlag(flag) && !isShelfFlag(flag)) counts.set(flag, (counts.get(flag) || 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru")).map(([flag]) => flag);
 }
 
@@ -231,7 +257,18 @@ export function getMockCarouselsData(): CarouselsData {
     videos_count: videos,
     status_id: `mock-status-${slug}`,
     status_changed_at: now,
-    flags: slug === "idea" ? (number === 16 ? ["need_text", "ждём текст от Ксюши"] : number === 17 ? ["ждём материал от дизайнеров"] : ["waiting_review"]) : [],
+    flags:
+      slug === "idea"
+        ? number === 16
+          ? ["need_text", "ждём текст от Ксюши"]
+          : number === 17
+            ? ["ждём материал от дизайнеров"]
+            : ["waiting_review"]
+        : number === 8
+          ? [SHELF_FLAG.creative]
+          : number === 10
+            ? [SHELF_FLAG.postponed]
+            : [],
     dropbox_url: null,
     figma_url: null,
     texts_url: null,

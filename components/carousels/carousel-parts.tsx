@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check, GalleryHorizontalEnd, Plus, X } from "lucide-react";
 import { coverCandidates } from "@/lib/dropbox-links";
-import { CAROUSEL_FLAGS, FLAG_MAX_LENGTH, cleanFlag, flagMeta, normalizeFlags } from "@/lib/carousels";
+import { CAROUSEL_FLAGS, FLAG_MAX_LENGTH, cleanFlag, flagMeta, isShelfFlag, normalizeFlags } from "@/lib/carousels";
 import { CarouselFlag, CarouselStatusRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -82,6 +82,8 @@ export function CarouselStatusBadge({ status, className }: { status?: CarouselSt
 }
 
 export function FlagChip({ flag, onClick, active = true, title, onPhoto = false }: { flag: CarouselFlag; onClick?: () => void; active?: boolean; title?: string; onPhoto?: boolean }) {
+  // The mark of «Креативы» / «Отложенные» is not a label.
+  if (isShelfFlag(flag)) return null;
   const meta = flagMeta(flag);
   const urgent = flag === "urgent";
   const className = cn(
@@ -175,7 +177,7 @@ export function FlagPicker({ flags, known, onChange }: { flags: CarouselFlag[]; 
 // Ring color for a card that needs attention: urgent is red, any other mark is amber.
 export function attentionColor(flags: CarouselFlag[]) {
   if (flags.includes("urgent")) return URGENT_COLOR;
-  // «пробный режим» is a state, not something the carousel is waiting for.
-  if (flags.some((flag) => flag !== "trial")) return ATTENTION_COLOR;
+  // «пробный режим» is a state, not something the carousel is waiting for; neither are Креативы / Отложенные.
+  if (flags.some((flag) => flag !== "trial" && !isShelfFlag(flag))) return ATTENTION_COLOR;
   return null;
 }

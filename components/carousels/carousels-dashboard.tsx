@@ -15,7 +15,22 @@ import { CarouselTable } from "@/components/carousels/carousel-table";
 import { CarouselViewer } from "@/components/carousels/carousel-viewer";
 import { FeedPostsSection, type FeedPostsData } from "@/components/carousels/feed-posts";
 import { useToast } from "@/components/ui/toast";
-import { CAROUSEL_FLAGS, CAROUSEL_SLUG, customFlags, flagMeta, buildSummary, formatCarouselNumber, hotReasonLabel, hotReasons, normalizeFlags, plural } from "@/lib/carousels";
+import {
+  CAROUSEL_FLAGS,
+  CAROUSEL_SLUG,
+  carouselShelf,
+  customFlags,
+  flagMeta,
+  buildSummary,
+  formatCarouselNumber,
+  hotReasonLabel,
+  hotReasons,
+  normalizeFlags,
+  plural,
+  SHELF_TITLE,
+  withShelf,
+  type CarouselShelf
+} from "@/lib/carousels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { ACCOUNT_PARAM, accountToParam } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -38,6 +53,15 @@ import { CarouselFlag, CarouselRow, CarouselStatusRow } from "@/lib/types";
 type ViewMode = "board" | "table";
 const VIEW_KEY = "carousels-view";
 const STATUS_PARAM = "status";
+// Carousels put aside: «Креативы», «Отложенные» and the archive. /carousels?place=creative
+const PLACE_PARAM = "place";
+type Place = CarouselShelf | "archive";
+const PLACES: Array<{ value: Place; title: string; color: string }> = [
+  { value: "creative", title: SHELF_TITLE.creative, color: "var(--state-creative)" },
+  { value: "postponed", title: SHELF_TITLE.postponed, color: "var(--state-postponed)" },
+  { value: "archive", title: "Архив", color: "var(--state-trash)" }
+];
+const placeOf = (carousel: CarouselRow): Place | null => (carousel.is_archived ? "archive" : carouselShelf(carousel));
 
 const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -159,9 +183,26 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   // The picked status lives in the address (/carousels?status=ready), so it can be sent as a link.
   const statusParam = useSearchParams().get(STATUS_PARAM);
   const statusFilter = (statusParam && statuses.find((status) => status.slug === statusParam || status.id === statusParam)?.id) || "";
+  const placeParam = useSearchParams().get(PLACE_PARAM);
+  const place = PLACES.find((item) => item.value === placeParam)?.value ?? null;
+  const setPlace = useCallback(
+    (next: Place | null) => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete(STATUS_PARAM);
+      if (next) {
+        url.searchParams.set(PLACE_PARAM, next);
+        url.searchParams.set(ACCOUNT_PARAM, accountToParam(account));
+      } else {
+        url.searchParams.delete(PLACE_PARAM);
+      }
+      window.history.replaceState(null, "", url);
+    },
+    [account]
+  );
   const setStatusFilter = useCallback(
     (id: string) => {
       const url = new URL(window.location.href);
+      url.searchParams.delete(PLACE_PARAM);
       if (id) {
         url.searchParams.set(STATUS_PARAM, statuses.find((status) => status.id === id)?.slug || id);
         url.searchParams.set(ACCOUNT_PARAM, accountToParam(account));
@@ -256,9 +297,9 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
     [data.isPreview, router, statusById, notify]
   );
 
-  // «Опубликована» / «Пробный режим»: like on reels, these two work without signing in.
+  // «Опубликована» / «Пробный режим» / «Креативы» / «Отложенные»: like on reels, these work without signing in.
   const marks = useCallback(
-    async (carousel: CarouselRow, change: { published?: boolean; trial?: boolean }) => {
+    async (carousel: CarouselRow, change: { published?: boolean; trial?: boolean; shelf?: CarouselShelf | null }) => {
       const before = carouselsRef.current.find((item) => item.id === carousel.id);
       if (!before) return false;
       const next: CarouselRow = { ...before };
@@ -271,6 +312,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
         const flags = before.flags.filter((flag) => flag !== "trial");
         next.flags = normalizeFlags(change.trial ? ["trial", ...flags] : flags);
       }
+      if (change.shelf !== undefined) next.flags = withShelf(next.flags, change.shelf);
       setCarousels((current) => current.map((item) => (item.id === carousel.id ? next : item)));
 
       if (data.isPreview) {
@@ -365,7 +407,16 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   /* ---------- Filtering ---------- */
 
   const scoped = useMemo(() => carousels.filter((carousel) => carousel.project_key === account), [carousels, account]);
-  const active = useMemo(() => scoped.filter((carousel) => !carousel.is_archived), [scoped]);
+  // In work: not archived and not put aside into «Креативы» / «Отложенные».
+  const active = useMemo(() => scoped.filter((carousel) => !placeOf(carousel)), [scoped]);
+  const placeCounts = useMemo(() => {
+    const result: Record<Place, number> = { creative: 0, postponed: 0, archive: 0 };
+    for (const carousel of scoped) {
+      const where = placeOf(carousel);
+      if (where) result[where] += 1;
+    }
+    return result;
+  }, [scoped]);
 
   const projectOptions = useMemo(
     () => Array.from(new Set(scoped.map((carousel) => carousel.project?.trim()).filter((value): value is string => Boolean(value)))).sort((a, b) => a.localeCompare(b)),
@@ -375,8 +426,12 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const filtered = useMemo(() => {
     const query = deferredSearch.trim().toLowerCase();
     return scoped
-      .filter((carousel) => (showArchived ? true : !carousel.is_archived))
-      .filter((carousel) => (showPublished || statusFilter === publishedStatus?.id ? true : carousel.status_id !== publishedStatus?.id))
+      .filter((carousel) => {
+        const where = placeOf(carousel);
+        if (place) return where === place;
+        return !where || (where === "archive" && showArchived);
+      })
+      .filter((carousel) => (place || showPublished || statusFilter === publishedStatus?.id ? true : carousel.status_id !== publishedStatus?.id))
       .filter((carousel) => (statusFilter ? carousel.status_id === statusFilter : true))
       .filter((carousel) => (flagFilter === "any" ? carousel.flags.length > 0 : flagFilter ? carousel.flags.includes(flagFilter) : true))
       .filter((carousel) => (projectFilter ? (carousel.project || "").trim() === projectFilter : true))
@@ -386,7 +441,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
         return carousel.title.toLowerCase().includes(query) || (carousel.project || "").toLowerCase().includes(query);
       })
       .sort((a, b) => a.number - b.number);
-  }, [scoped, deferredSearch, statusFilter, flagFilter, projectFilter, showPublished, showArchived, publishedStatus?.id]);
+  }, [scoped, deferredSearch, statusFilter, flagFilter, projectFilter, showPublished, showArchived, publishedStatus?.id, place]);
 
   // System Carousels shows only finished work («Готово», «Опубликовано»). Everything else («Не готово»)
   // is our kitchen: it lives in a folded block at the very bottom of the page.
@@ -397,14 +452,16 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
     },
     [statusById]
   );
-  const shown = useMemo(() => filtered.filter((carousel) => !isDraftStatus(carousel.status_id)), [filtered, isDraftStatus]);
-  const drafts = useMemo(() => filtered.filter((carousel) => isDraftStatus(carousel.status_id)), [filtered, isDraftStatus]);
+  // Put-aside carousels are shown all together, whatever their status.
+  const shown = useMemo(() => (place ? filtered : filtered.filter((carousel) => !isDraftStatus(carousel.status_id))), [filtered, isDraftStatus, place]);
+  const drafts = useMemo(() => (place ? [] : filtered.filter((carousel) => isDraftStatus(carousel.status_id))), [filtered, isDraftStatus, place]);
   const draftStatuses = useMemo(() => statuses.filter((status) => isDraftStatus(status.id)), [statuses, isDraftStatus]);
 
   const boardStatuses = useMemo(() => {
+    if (place) return statuses.filter((status) => shown.some((carousel) => carousel.status_id === status.id));
     if (statusFilter) return statuses.filter((status) => status.id === statusFilter);
     return statuses.filter((status) => !isDraftStatus(status.id) && (showPublished || status.id !== publishedStatus?.id));
-  }, [statuses, statusFilter, showPublished, publishedStatus?.id, isDraftStatus]);
+  }, [statuses, statusFilter, showPublished, publishedStatus?.id, isDraftStatus, place, shown]);
 
   // Statuses that have carousels come first, empty ones go to the end of the chip row.
   const counters = useMemo(() => {
@@ -426,6 +483,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
   const resetFilters = () => {
     setSearch("");
     setStatusFilter("");
+    setPlace(null);
     setFlagFilter("");
     setProjectFilter("");
     setShowPublished(false);
@@ -526,7 +584,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       : [`${inWork} в разработке`, readyCount ? `${readyCount} ${plural(readyCount, "готова", "готовы", "готовы")}` : null].filter(Boolean).join(", ");
 
   const pipeline = counters.filter((item) => item.count);
-  const statusFilterTitle = statusFilter ? statusById.get(statusFilter)?.title : null;
+  const statusFilterTitle = place ? PLACES.find((item) => item.value === place)?.title : statusFilter ? statusById.get(statusFilter)?.title : null;
 
 
   /* ---------- Render ---------- */
@@ -786,7 +844,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
               </h2>
 
               <div className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:flex-wrap lg:px-0">
-                <button type="button" className="chip" data-active={!statusFilter} onClick={() => setStatusFilter("")}>
+                <button type="button" className="chip" data-active={!statusFilter && !place} onClick={() => setStatusFilter("")}>
                   Все
                 </button>
                 {/* Empty statuses are left out: there is nothing to show under them. */}
@@ -801,6 +859,15 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                     <StatusDot color={status.color} size={7} />
                     {status.title}
                     <span className="chip-count">{count}</span>
+                  </button>
+                ))}
+                {/* Put aside: Креативы, Отложенные, Архив — each shown once something is there. */}
+                {PLACES.some((item) => placeCounts[item.value] || place === item.value) ? <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" /> : null}
+                {PLACES.filter((item) => placeCounts[item.value] || place === item.value).map((item) => (
+                  <button key={item.value} type="button" className="chip" data-active={place === item.value} aria-pressed={place === item.value} onClick={() => setPlace(item.value)}>
+                    <span className="h-[7px] w-[7px] rounded-full" style={{ background: item.color }} />
+                    {item.title}
+                    <span className="chip-count">{placeCounts[item.value]}</span>
                   </button>
                 ))}
                 <span className="mx-1 h-6 w-px shrink-0 bg-[var(--hair-strong)]" />
@@ -924,9 +991,11 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
                   <span className="grid h-14 w-14 place-items-center rounded-full bg-white/70 text-[var(--ink-faint)]">
                     <GalleryHorizontalEnd className="h-6 w-6" strokeWidth={1.5} />
                   </span>
-                  <div className="display mt-4 text-[28px]">{filtersActive ? "Ничего не нашлось" : scoped.length ? "Готовых пока нет" : "Пока нет каруселей"}</div>
+                  <div className="display mt-4 text-[28px]">{place ? "Здесь пока пусто" : filtersActive ? "Ничего не нашлось" : scoped.length ? "Готовых пока нет" : "Пока нет каруселей"}</div>
                   <p className="mt-2 text-[14px] text-[var(--ink-soft)]">
-                    {filtersActive ? "Попробуй другой фильтр или нажми «Сбросить»." : scoped.length ? "Те, что в разработке, — в блоке «Не готовы» внизу страницы." : editable ? "Нажми «Добавить карусель», чтобы завести первую." : "Карусели добавляются в режиме правки."}
+                    {place && place !== "archive"
+                      ? `Сюда можно перенести любую карусель: открой её и нажми «${place === "creative" ? "В креативы" : "Отложить"}».`
+                      : filtersActive ? "Попробуй другой фильтр или нажми «Сбросить»." : scoped.length ? "Те, что в разработке, — в блоке «Не готовы» внизу страницы." : editable ? "Нажми «Добавить карусель», чтобы завести первую." : "Карусели добавляются в режиме правки."}
                   </p>
                 </div>
               )}

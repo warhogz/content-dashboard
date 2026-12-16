@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, ArrowUpRight, Eye, EyeOff, FileText, FlaskConical, FolderOpen, Instagram, Pencil, PenTool, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowUpRight, Clock, Eye, EyeOff, FileText, FlaskConical, FolderOpen, Instagram, Lightbulb, Pencil, PenTool, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useCarouselStore } from "@/components/carousels/carousel-context";
 import { CarouselQuickEdit } from "@/components/carousels/carousel-card";
 import { ATTENTION_COLOR, CarouselCover, FlagChip, StatusDot } from "@/components/carousels/carousel-parts";
@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT_LABEL } from "@/components/account-context";
-import { CAROUSEL_LINKS, CAROUSEL_SLUG, STUCK_AFTER_DAYS, daysInStatus, formatCarouselNumber, formatShortDate, slidesLabel } from "@/lib/carousels";
+import { CAROUSEL_LINKS, CAROUSEL_SLUG, STUCK_AFTER_DAYS, daysInStatus, formatCarouselNumber, formatShortDate, shownFlags, slidesLabel, carouselShelf, SHELF_TITLE } from "@/lib/carousels";
 import { CarouselRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +20,19 @@ const LINK_ICON = {
   texts_url: FileText,
   instagram_url: Instagram
 } as const;
+
+function ShelfButton({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-12 min-w-0 items-center gap-2.5 rounded-[18px] bg-white px-4 text-left text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--hair)] transition hover:shadow-[inset_0_0_0_1px_var(--hair-strong)] active:scale-[.98]"
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
 
 function Info({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null;
@@ -60,6 +73,7 @@ export function CarouselViewer({
   const readyStatus = store.statuses.find((item) => item.slug === CAROUSEL_SLUG.ready);
   const isPublished = Boolean(publishedStatus && carousel.status_id === publishedStatus.id);
   const trial = carousel.flags.includes("trial");
+  const shelf = carouselShelf(carousel);
 
   // The switch moves the carousel to «Опубликовано» and back to «Готово». Works without signing in, like on reels.
   const togglePublished = () => {
@@ -90,6 +104,11 @@ export function CarouselViewer({
             <StatusDot color={status?.color || "#a6a2a3"} size={7} />
             {status?.title || "Без статуса"}
             <span style={days > STUCK_AFTER_DAYS ? { color: ATTENTION_COLOR, fontWeight: 500 } : undefined}>· {days} дн. в этом статусе</span>
+            {shelf ? (
+              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)]">
+                · <span className="h-[7px] w-[7px] rounded-full" style={{ background: `var(--state-${shelf})` }} /> {SHELF_TITLE[shelf]}
+              </span>
+            ) : null}
           </div>
           <h2 className="display mt-3 pr-12 text-[30px] sm:text-[40px]">
             <span className="num mr-3 tabular-nums">{formatCarouselNumber(carousel.number)}</span>
@@ -177,6 +196,21 @@ export function CarouselViewer({
             </button>
           ) : null}
 
+          {/* «Креативы» and «Отложенные»: anyone can put a carousel there and take it back, without signing in. */}
+          {!carousel.is_archived ? (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {shelf ? (
+                <ShelfButton icon={<RotateCcw className="h-4 w-4 shrink-0 text-[var(--state-ready)]" />} label="Вернуть в работу" onClick={() => store.marks(carousel, { shelf: null })} />
+              ) : null}
+              {shelf !== "creative" ? (
+                <ShelfButton icon={<Lightbulb className="h-4 w-4 shrink-0 text-[var(--state-creative)]" />} label="В креативы" onClick={() => store.marks(carousel, { shelf: "creative" })} />
+              ) : null}
+              {shelf !== "postponed" ? (
+                <ShelfButton icon={<Clock className="h-4 w-4 shrink-0 text-[var(--state-postponed)]" />} label="Отложить" onClick={() => store.marks(carousel, { shelf: "postponed" })} />
+              ) : null}
+            </div>
+          ) : null}
+
           {store.editable ? (
             <div className="mt-4">
               <Label>Статус</Label>
@@ -202,7 +236,7 @@ export function CarouselViewer({
                 })}
               </div>
             </div>
-          ) : carousel.flags.length ? (
+          ) : shownFlags(carousel.flags).length ? (
             <div className="mt-5 flex flex-wrap gap-1.5">
               {carousel.flags.map((flag) => (
                 <FlagChip key={flag} flag={flag} />

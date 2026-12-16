@@ -7,8 +7,8 @@ import { CarouselViewer } from "@/components/carousels/carousel-viewer";
 import { ReelViewer, type ReelActions } from "@/components/reels/reel-viewer";
 import { useToast } from "@/components/ui/toast";
 import { CAROUSEL_SLUG, normalizeFlags } from "@/lib/carousels";
-import { isReelType, READY_STATUS_SLUG, reelState, TRIAL_STATUS_SLUG } from "@/lib/reels";
-import { setReelPublishedAction, setReelRefAction, setReelTrialAction } from "@/lib/supabase/card-actions";
+import { isReelType, reelState, reelStateChange } from "@/lib/reels";
+import { setReelPlaceAction, setReelPublishedAction, setReelRefAction } from "@/lib/supabase/card-actions";
 import { setCarouselMarksAction } from "@/lib/supabase/carousel-actions";
 import { loadPlanViewerItem, type PlanViewerItem } from "@/lib/supabase/plan-viewer";
 import { useMarkLoading } from "@/lib/page-loading";
@@ -127,10 +127,9 @@ function CardViewer({
       void run({ published_at: next ? new Date().toISOString() : null }, () => setReelPublishedAction(card.id, next));
     },
     setState: (card, next) => {
-      // Without sign-in only «Готов» ↔ «Пробный режим», as on the Reels page.
+      // Without sign-in, as on the Reels page: «Готов», «Пробный режим», «Креативы», «Отложенные», not the trash.
       if (next === "trash" || state === "trash" || next === state) return;
-      const statusId = item.statuses.find((status) => status.slug === (next === "trial" ? TRIAL_STATUS_SLUG : READY_STATUS_SLUG))?.id ?? card.status_id;
-      void run({ status_id: statusId }, () => setReelTrialAction(card.id, next === "trial"));
+      void run(reelStateChange(card, next, item.statuses), () => setReelPlaceAction(card.id, next));
     },
     setRef: (card, url) => run({ ref_url: url || null }, () => setReelRefAction(card.id, url)),
     copy: (text, label) => {

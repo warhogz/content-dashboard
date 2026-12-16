@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 import type { CarouselPatch } from "@/lib/supabase/carousel-actions";
 import { CarouselRow, CarouselStatusEventRow, CarouselStatusRow } from "@/lib/types";
+import type { CarouselShelf } from "@/lib/carousels";
 
 export type CarouselStore = {
   editable: boolean;
@@ -14,7 +15,7 @@ export type CarouselStore = {
   now: Date;
   update: (id: string, patch: CarouselPatch) => Promise<boolean>;
   /** «Опубликована» / «Пробный режим»: work without signing in. */
-  marks: (carousel: CarouselRow, change: { published?: boolean; trial?: boolean }) => Promise<boolean>;
+  marks: (carousel: CarouselRow, change: { published?: boolean; trial?: boolean; shelf?: CarouselShelf | null }) => Promise<boolean>;
   open: (carousel: CarouselRow) => void;
   edit: (carousel: CarouselRow) => void;
   uploadImage: (file: File) => Promise<string | null>;

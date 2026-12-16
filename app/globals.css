@@ -79,6 +79,8 @@
 --state-ready:#6f9a52;
 --state-trial:#de8a45;
 --state-trash:#a6a2a3;
+--state-creative:#8a6bb8;
+--state-postponed:#6f8aa6;
 --state-published:var(--wine);
 
 /* Older names, mapped to the new palette */

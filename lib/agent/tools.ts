@@ -1,5 +1,5 @@
-import { isReelType, READY_STATUS_SLUG, TRIAL_STATUS_SLUG } from "@/lib/reels";
-import { CAROUSEL_FLAGS, flagMeta, normalizeFlags } from "@/lib/carousels";
+import { isReelType, READY_STATUS_SLUG, SHELF_STATUSES, TRIAL_STATUS_SLUG, type ReelState } from "@/lib/reels";
+import { CAROUSEL_FLAGS, flagMeta, normalizeFlags, shownFlags } from "@/lib/carousels";
 import { monthKeyOf, monthWeeks, planDate, planWeekOfDate, toIsoDate, weekRangeRu } from "@/lib/plan/dates";
 import { getPlanMetadataCatalogs } from "@/lib/supabase/plan-catalogs";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
@@ -166,12 +166,16 @@ function formatOf(row: CardRow): Format | string {
   return slug || "reels";
 }
 
-function stateOf(row: CardRow): "ready" | "trial" | "trash" {
+function stateOf(row: CardRow): ReelState {
   const slug = one(row.status)?.slug;
   if (row.is_archived || slug === ARCHIVE_STATUS_SLUG) return "trash";
   if (slug === TRIAL_STATUS_SLUG) return "trial";
+  if (slug === SHELF_STATUSES.creative.slug) return "creative";
+  if (slug === SHELF_STATUSES.postponed.slug) return "postponed";
   return "ready";
 }
+
+const CARD_STATES = ["ready", "trial", "creative", "postponed", "trash"] as const;
 
 function cardView(row: CardRow) {
   const format = formatOf(row);
@@ -388,7 +392,7 @@ function carouselView(row: Record<string, unknown>, statuses: StatusRow[]) {
     slides_count: row.slides_count ?? null,
     videos_count: row.videos_count ?? null,
     flags: row.flags ?? [],
-    labels: Array.isArray(row.flags) ? (row.flags as string[]).map((flag) => flagMeta(flag).label) : [],
+    labels: Array.isArray(row.flags) ? shownFlags(row.flags as string[]).map((flag) => flagMeta(flag).label) : [],
     cover_url: row.cover_url ?? null,
     preview_url: row.preview_url ?? null,
     dropbox_url: row.dropbox_url ?? null,
@@ -599,7 +603,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       properties: {
         account: { type: "string", enum: ["LA", "Mena", "all"], description: "По умолчанию оба" },
         format: { type: "string", enum: ["reels", "youtube", "post", "video", "all"], description: "video — Рилс и YouTube вместе" },
-        state: { type: "string", enum: ["ready", "trial", "trash", "active", "all"], description: "active (по умолчанию) — всё, кроме корзины" },
+        state: { type: "string", enum: [...CARD_STATES, "active", "all"], description: "active (по умолчанию) — ролики в работе (готовые и пробные); creative — «Креативы», postponed — «Отложенные»" },
         published: { type: "boolean", description: "true — только выложенные, false — только невыложенные" },
         search: { type: "string", description: "Поиск по названию, проекту, зоне, заметке" },
         limit: { type: "integer", description: "Сколько показать, по умолчанию 50, максимум 300" }
@@ -618,7 +622,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         const rowFormat = formatOf(row);
         if (format === "video" ? rowFormat === "post" : format !== "all" && rowFormat !== format) return false;
         const rowState = stateOf(row);
-        if (state === "active" ? rowState === "trash" : state !== "all" && rowState !== state) return false;
+        if (state === "active" ? rowState !== "ready" && rowState !== "trial" : state !== "all" && rowState !== state) return false;
         if (has(args, "published") && Boolean(row.published_at) !== flag(args, "published")) return false;
         if (search) {
           const hay = [row.title, row.project_name, row.room_zone, row.notes].join(" ").toLowerCase();
@@ -722,17 +726,17 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "set_card_state",
     title: "Статус: Готов / Пробный / Корзина",
-    description: "ready — «Готов к публикации», trial — «Пробный режим», trash — в корзину (это и есть удаление; вернуть — ready).",
+    description: "ready — «Готов к публикации», trial — «Пробный режим», creative — «Креативы», postponed — «Отложенные», trash — в корзину (это и есть удаление; вернуть — ready).",
     inputSchema: {
       type: "object",
-      properties: { id: ID, state: { type: "string", enum: ["ready", "trial", "trash"] } },
+      properties: { id: ID, state: { type: "string", enum: [...CARD_STATES] } },
       required: ["id", "state"]
     },
     run: async (args) => {
       const row = await loadCard(text(args, "id", true));
       const state = text(args, "state", true);
-      if (!["ready", "trial", "trash"].includes(state)) throw new ToolError("state: ready, trial или trash");
-      const result = expectOk(await setReelStateAction(row.id, state as "ready" | "trial" | "trash"));
+      if (!(CARD_STATES as readonly string[]).includes(state)) throw new ToolError("state: ready, trial, creative, postponed или trash");
+      const result = expectOk(await setReelStateAction(row.id, state as ReelState));
       return { ok: true, message: result.message, card: cardView(await loadCard(row.id)) };
     }
   },

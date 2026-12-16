@@ -4,7 +4,7 @@ import { memo, useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, Clock3, EyeOff, GripVertical, Link2, SlidersHorizontal, Upload, X } from "lucide-react";
 import { useCarouselPick, useCarouselStore } from "@/components/carousels/carousel-context";
 import { ATTENTION_COLOR, CarouselCover, FlagPicker, StatusDot, attentionColor } from "@/components/carousels/carousel-parts";
-import { CAROUSEL_LINKS, STUCK_AFTER_DAYS, daysInStatus, flagMeta, formatCarouselNumber, formatShortDate, slidesLabel } from "@/lib/carousels";
+import { CAROUSEL_LINKS, STUCK_AFTER_DAYS, daysInStatus, flagMeta, formatCarouselNumber, formatShortDate, shownFlags, slidesLabel } from "@/lib/carousels";
 import { CarouselFlag, CarouselRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -153,7 +153,7 @@ function CarouselCardBase({ carousel, dragHandle, dragging = false, index = 0 }:
   const days = daysInStatus(carousel, store.now);
   const stuck = days > STUCK_AFTER_DAYS;
   const urgent = carousel.flags.includes("urgent");
-  const otherFlags = carousel.flags.filter((flag) => flag !== "urgent");
+  const otherFlags = shownFlags(carousel.flags).filter((flag) => flag !== "urgent");
   const slides = carousel.slides_count ? `${carousel.slides_count} сл.` : "";
 
   const ring = picked
