@@ -238,6 +238,19 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [lastOpenId, setLastOpenId] = useState<string | null>(null);
+  // ?open=<id>: a carousel opened from the main page (Креативы / Отложенные). Opened once, then the address is cleaned.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("open");
+    if (!id) return;
+    url.searchParams.delete("open");
+    window.history.replaceState(null, "", url);
+    if (data.carousels.some((carousel) => carousel.id === id)) {
+      setOpenId(id);
+      setLastOpenId(id);
+    }
+    // Only on arrival.
+  }, []);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [editId, setEditId] = useState<string | null>(null);

@@ -1,5 +1,5 @@
 import { createSupabaseServerClient, hasSupabase } from "@/lib/supabase/server";
-import { getMockCarouselsData, normalizeFlags } from "@/lib/carousels";
+import { carouselShelf, getMockCarouselsData, normalizeFlags, SHELF_FLAG } from "@/lib/carousels";
 import { CarouselRow, CarouselStatusEventRow, CarouselStatusRow, CarouselsData, ProjectKey } from "@/lib/types";
 
 const QUERY_TIMEOUT_MS = process.env.NODE_ENV === "development" ? 3500 : 8000;
@@ -37,6 +37,19 @@ function normalizeCarousel(row: CarouselRow): CarouselRow {
     is_hidden: Boolean(row.is_hidden),
     is_archived: Boolean(row.is_archived)
   };
+}
+
+/** Carousels in «Креативы» / «Отложенные»: the main page shows them next to the reels put there. */
+export async function getShelvedCarousels({ includeHidden }: { includeHidden: boolean }): Promise<CarouselRow[]> {
+  if (!hasSupabase()) return getMockCarouselsData().carousels.filter((carousel) => carouselShelf(carousel) && !carousel.is_archived);
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return [];
+  const { data } = await runQuery<CarouselRow[]>((signal) => {
+    let query = supabase.from("carousels").select("*").overlaps("flags", [SHELF_FLAG.creative, SHELF_FLAG.postponed]).eq("is_archived", false).order("number");
+    if (!includeHidden) query = query.eq("is_hidden", false);
+    return query.abortSignal(signal);
+  }, "shelved-carousels");
+  return (data ?? []).map(normalizeCarousel);
 }
 
 export async function getCarouselsData({ includeHidden }: { includeHidden: boolean }): Promise<CarouselsPageData> {

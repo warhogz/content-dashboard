@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ReelsPage } from "@/components/reels/reels-page";
+import { getShelvedCarousels } from "@/lib/supabase/carousel-data";
 import { getDashboardData } from "@/lib/supabase/data";
 import { getPlanSnapshot } from "@/lib/supabase/planner-data";
 import { hasSupabase } from "@/lib/supabase/server";
@@ -14,6 +15,6 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 }
 
 export default async function HomePage() {
-  const [{ statuses, types, cards }, plan] = await Promise.all([getDashboardData(), getPlanSnapshot({ withLibrary: false })]);
-  return <ReelsPage cards={cards} statuses={statuses} types={types} plan={{ slots: plan.slots, cards: plan.cards }} editable={false} preview={!hasSupabase()} />;
+  const [{ statuses, types, cards }, plan, shelved] = await Promise.all([getDashboardData(), getPlanSnapshot({ withLibrary: false }), getShelvedCarousels({ includeHidden: false })]);
+  return <ReelsPage cards={cards} statuses={statuses} types={types} shelvedCarousels={shelved} plan={{ slots: plan.slots, cards: plan.cards }} editable={false} preview={!hasSupabase()} />;
 }

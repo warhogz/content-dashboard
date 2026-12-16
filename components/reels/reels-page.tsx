@@ -3,7 +3,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, CalendarDays, ChevronLeft, CircleCheck, FileDown, FlaskConical, ImageOff, Layers, Plus, Search, Sparkles } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronLeft, CircleCheck, FileDown, FlaskConical, GalleryHorizontalEnd, ImageOff, Layers, Plus, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { bigNumberClass } from "@/lib/num-size";
 import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
@@ -20,11 +20,12 @@ import { deleteCardAction, duplicateCardAction, setReelPlaceAction, setReelPubli
 import { isNewReel, isReelType, NEW_FOR_DAYS, reelState, reelStateChange, reelStateMeta, sortReels, stateMessage, type ReelState } from "@/lib/reels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { upcomingPlanWeek } from "@/lib/plan/week";
-import { plural } from "@/lib/carousels";
+import { carouselShelf, formatCarouselNumber, plural, slidesLabel } from "@/lib/carousels";
+import { CarouselCover } from "@/components/carousels/carousel-parts";
 import { PublishedLight } from "@/components/plan/plan-ui";
 import { ACCOUNT_PARAM, accountToParam, isOtherSection, OTHER_SECTIONS, REEL_SECTION_TITLE, reelSectionOf, reelSectionPath, type ReelSection } from "@/lib/sections";
 import type { PlanCard, PlanSlots } from "@/lib/plan/board";
-import type { CardTypeRow, ContentCard, PlanMetadataCatalogs, StatusRow } from "@/lib/types";
+import type { CardTypeRow, CarouselRow, ContentCard, PlanMetadataCatalogs, StatusRow } from "@/lib/types";
 
 /** Inside a section: all of it, only new ones, only posted or not posted yet. */
 type Show = "all" | "new" | "waiting" | "posted";
@@ -101,12 +102,15 @@ export function ReelsPage({
   types,
   catalogs,
   plan,
+  shelvedCarousels = [],
   editable,
   preview
 }: {
   cards: ContentCard[];
   statuses: StatusRow[];
   types: CardTypeRow[];
+  /** Carousels in «Креативы» / «Отложенные»: shown there as their own group under the reels. */
+  shelvedCarousels?: CarouselRow[];
   catalogs?: PlanMetadataCatalogs;
   plan?: { slots: PlanSlots; cards: Record<string, PlanCard> };
   editable: boolean;
@@ -354,9 +358,14 @@ export function ReelsPage({
     setQuery("");
     if (target && scroll) tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  // Carousels put into «Креативы» / «Отложенные» on the Carousels page stand there too, as their own group.
+  const asideCarousels = useMemo(() => shelvedCarousels.filter((carousel) => carousel.project_key === account && carouselShelf(carousel)), [shelvedCarousels, account]);
+  const carouselsIn = useCallback((place: ReelSection | null) => asideCarousels.filter((carousel) => carouselShelf(carousel) === place), [asideCarousels]);
+  const shownCarousels = section === "creative" || section === "postponed" ? carouselsIn(section) : [];
+  const placeCount = (place: ReelSection) => counts[place] + (place === "creative" || place === "postponed" ? carouselsIn(place).length : 0);
   // «Другое» opens where something is: Креативы, then Отложенные, then the trash.
-  const otherTotal = counts.creative + counts.postponed + counts.trash;
-  const openOther = () => openSection(isOtherSection(section) ? section : OTHER_SECTIONS.find((item) => counts[item]) ?? "creative");
+  const otherTotal = counts.creative + counts.postponed + counts.trash + asideCarousels.length;
+  const openOther = () => openSection(isOtherSection(section) ? section : OTHER_SECTIONS.find((item) => placeCount(item)) ?? "creative");
 
   const setShow = (next: Show) => {
     const url = new URL(window.location.href);
@@ -392,7 +401,9 @@ export function ReelsPage({
           <h1 className="display rv mt-3 text-[38px] sm:mt-4 sm:text-[68px]" style={{ "--i": 2 } as React.CSSProperties}>
             {section ? REEL_SECTION_TITLE[section] : `Рилс ${ACCOUNT_LABEL[account]}`}
             <span className="display-sub mt-1 text-[26px] tracking-[-0.035em] sm:text-[56px] sm:tracking-[-0.045em]">
-              {section ? `Рилс ${ACCOUNT_LABEL[account]} · ${counts[section]} ${plural(counts[section], "ролик", "ролика", "роликов")}` : summary}
+              {section
+                ? `Рилс ${ACCOUNT_LABEL[account]} · ${counts[section]} ${plural(counts[section], "ролик", "ролика", "роликов")}${shownCarousels.length ? ` · ${shownCarousels.length} ${plural(shownCarousels.length, "карусель", "карусели", "каруселей")}` : ""}`
+                : summary}
             </span>
           </h1>
           {editable ? (
@@ -503,14 +514,14 @@ export function ReelsPage({
         </Tile>
 
         <Tile className="t-glass" active={isOtherSection(section)} onClick={openOther} index={7}>
-          <TileHead icon={<Layers className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Другое" sub={otherTotal ? `${otherTotal} ${plural(otherTotal, "ролик", "ролика", "роликов")} вне работы` : "вне работы"} />
+          <TileHead icon={<Layers className="h-[17px] w-[17px]" strokeWidth={1.6} />} title="Другое" sub={otherTotal ? `${otherTotal} вне работы` : "вне работы"} />
           {/* What is inside, so there is no need to open it to know. */}
           <div className="grid gap-0.5 sm:gap-1">
             {OTHER_SECTIONS.map((item) => (
-              <div key={item} className={cn("flex items-center gap-2 text-[12.5px] leading-[22px] sm:text-[14px] sm:leading-[26px]", !counts[item] && "text-[var(--ink-faint)]")}>
-                <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: reelStateMeta(item).color, opacity: counts[item] ? 1 : 0.45 }} />
+              <div key={item} className={cn("flex items-center gap-2 text-[12.5px] leading-[22px] sm:text-[14px] sm:leading-[26px]", !placeCount(item) && "text-[var(--ink-faint)]")}>
+                <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: reelStateMeta(item).color, opacity: placeCount(item) ? 1 : 0.45 }} />
                 <span className="min-w-0 flex-1 truncate">{REEL_SECTION_TITLE[item]}</span>
-                <span className="font-medium tabular-nums">{counts[item]}</span>
+                <span className="font-medium tabular-nums">{placeCount(item)}</span>
               </div>
             ))}
           </div>
@@ -536,7 +547,7 @@ export function ReelsPage({
                   <button key={item} type="button" className="chip" data-active={section === item} aria-pressed={section === item} onClick={() => openSection(item, false)}>
                     <span className="h-[7px] w-[7px] rounded-full" style={{ background: reelStateMeta(item).color }} />
                     {REEL_SECTION_TITLE[item]}
-                    <span className="chip-count">{counts[item]}</span>
+                    <span className="chip-count">{placeCount(item)}</span>
                   </button>
                 ))
               : null}
@@ -615,7 +626,7 @@ export function ReelsPage({
               />
             ))}
           </div>
-        ) : (
+        ) : shownCarousels.length && !filtersOn ? null : (
           <div className="mt-16 grid place-items-center text-center">
             <span className="grid h-14 w-14 place-items-center rounded-full bg-white/70 text-[var(--ink-faint)]">
               <ImageOff className="h-6 w-6" strokeWidth={1.5} />
@@ -633,6 +644,44 @@ export function ReelsPage({
           </div>
         )}
       </section>
+
+      {/* ---------- Carousels put into the same place, a group of their own ---------- */}
+      {shownCarousels.length ? (
+        <section className={cn("rv", visible.length ? "mt-10 sm:mt-14" : "mt-6 sm:mt-8")} style={{ "--i": 9 } as React.CSSProperties}>
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/70 shadow-[inset_0_0_0_1px_rgba(18,17,19,.05)]">
+              <GalleryHorizontalEnd className="h-4 w-4" strokeWidth={1.7} />
+            </span>
+            <h3 className="whitespace-nowrap text-[20px] font-medium tracking-[-0.03em] sm:text-[22px]">
+              Карусели <span className="font-normal text-[var(--ink-faint)]">{shownCarousels.length}</span>
+            </h3>
+            <span className="hidden truncate text-[13px] text-[var(--ink-soft)] sm:inline">— System Carousels, перенесённые в «{REEL_SECTION_TITLE[section as ReelSection]}»</span>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
+            {shownCarousels.map((carousel) => (
+              <Link
+                key={carousel.id}
+                href={`${editable ? "/admin" : ""}/carousels?${ACCOUNT_PARAM}=${accountToParam(account)}&place=${carouselShelf(carousel)}&open=${carousel.id}`}
+                className="group relative block aspect-[4/5.6] overflow-hidden rounded-[22px] bg-[var(--paper-deep)] shadow-[var(--shadow-1)] transition-[transform,box-shadow] duration-500 [transition-timing-function:var(--spring)] hover:-translate-y-1 hover:shadow-[var(--shadow-2)] sm:aspect-[4/5] sm:rounded-[28px]"
+              >
+                <CarouselCover src={carousel.cover_url} alt={carousel.title} className="absolute inset-0" imgClassName="transition-transform duration-[900ms] group-hover:scale-[1.05]" />
+                <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.2),transparent_26%,transparent_62%,rgba(0,0,0,.25))]" />
+                <span className="frost absolute left-2.5 top-2.5 inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium sm:h-[26px] sm:px-2.5 sm:text-[12px]">
+                  <GalleryHorizontalEnd className="h-3 w-3" strokeWidth={2} />
+                  Карусель
+                </span>
+                <div className="frost absolute inset-x-1.5 bottom-1.5 rounded-[16px] px-2.5 pb-2 pt-2.5 sm:inset-x-2 sm:bottom-2 sm:rounded-[20px] sm:px-3.5 sm:py-3">
+                  <div className="line-clamp-2 text-[13.5px] font-medium leading-[1.2] tracking-[-0.02em] sm:line-clamp-1 sm:text-[15px] sm:leading-tight">
+                    <span className="mr-1.5 tabular-nums text-[var(--ink-soft)]">{formatCarouselNumber(carousel.number)}</span>
+                    {carousel.title}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-[var(--ink-soft)] sm:text-[12px]">{[carousel.project, slidesLabel(carousel)].filter(Boolean).join(" · ") || "System Carousel"}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* ---------- Selection bar ---------- */}
       <div
