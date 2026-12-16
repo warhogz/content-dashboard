@@ -5,7 +5,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/office/[token]": ["./office/scene.html"],
     // pdfkit picks its standard fonts by name at run time, so the build does not see them by itself.
-    "/api/plan/pdf": ["./assets/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**/*"]
+    "/api/plan/pdf": ["./assets/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**/*"],
+    "/api/reels/pdf": ["./assets/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**/*"],
+    "/api/carousels/pdf": ["./assets/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**/*"]
   },
   // A tile of «Рилс» and one week of the plan have their own addresses but are the same page:
   // the page switches between them without loading, and a refresh from the server keeps what is open.
@@ -21,7 +23,10 @@ const nextConfig: NextConfig = {
     // The Press section used to live at /media.
     return [
       { source: "/media", destination: "/press", permanent: true },
-      { source: "/admin/media", destination: "/admin/press", permanent: true }
+      { source: "/admin/media", destination: "/admin/press", permanent: true },
+      // The old print pages of picked reels / carousels: links to them were sent around, so they now give the PDF itself.
+      { source: "/print/reels", destination: "/api/reels/pdf", permanent: false },
+      { source: "/print/carousels", destination: "/api/carousels/pdf", permanent: false }
     ];
   }
 };
