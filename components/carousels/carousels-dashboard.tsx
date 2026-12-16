@@ -34,6 +34,7 @@ import {
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { ACCOUNT_PARAM, accountToParam } from "@/lib/sections";
 import { cn } from "@/lib/utils";
+import { usePdfDownload } from "@/components/use-pdf-download";
 import { bigNumberClass } from "@/lib/num-size";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
 import {
@@ -566,7 +567,9 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
 
   const pick: CarouselPick = useMemo(() => ({ picking: selecting, picked: pickedSet, toggle: togglePick }), [selecting, pickedSet, togglePick]);
 
-  const exportPdf = () => {
+  // The file is made on the server and downloads at once (no print dialog).
+  const pdf = usePdfDownload();
+  const exportPdf = async () => {
     if (!picked.length) return;
     // Keep the order they are shown in: by status column, then by number.
     const statusOrder = new Map(statuses.map((status, index) => [status.id, index]));
@@ -575,7 +578,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       .sort((a, b) => (statusOrder.get(a.status_id) ?? 999) - (statusOrder.get(b.status_id) ?? 999) || a.number - b.number)
       .map((carousel) => carousel.id);
     const rest = picked.filter((id) => !order.includes(id));
-    router.push(`/print/carousels?account=${account}&ids=${[...order, ...rest].join(",")}`);
+    if (await pdf.download(`/api/carousels/pdf?account=${account}&ids=${[...order, ...rest].join(",")}&v=${Date.now()}`)) stopPicking();
   };
 
   const summary =
@@ -1030,15 +1033,15 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
             </button>
             <button
               type="button"
-              disabled={!picked.length}
+              disabled={!picked.length || pdf.busy}
               onClick={exportPdf}
               className="wine ml-auto inline-flex h-12 items-center gap-3 whitespace-nowrap rounded-full pl-5 pr-2.5 text-[15px] font-medium transition disabled:opacity-40 sm:ml-1"
             >
               <span>
-                <span className="hidden sm:inline">Экспорт в </span>PDF
+                {pdf.busy ? "Готовим…" : <><span className="hidden sm:inline">Скачать </span>PDF</>}
               </span>
               <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
-                <FileDown className="h-4 w-4" />
+                <FileDown className={cn("h-4 w-4", pdf.busy && "animate-pulse")} />
               </span>
             </button>
           </div>

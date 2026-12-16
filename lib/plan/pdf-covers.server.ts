@@ -51,3 +51,22 @@ export async function loadPlanPdfCovers(items: { id: string; link: string | null
   );
   return images;
 }
+
+/** A picture kept whole (no cut), at most 1000 px wide: the «Все слайды» sheet of a carousel. */
+export async function loadPdfWideImages(items: { id: string; link: string | null }[]) {
+  const images: Record<string, { data: Buffer; width: number; height: number }> = {};
+  await Promise.all(
+    items.map(async ({ id, link }) => {
+      if (!link) return;
+      try {
+        const bytes = await timeLimit(coverBytes(link));
+        if (!bytes) return;
+        const { data, info } = await sharp(Buffer.from(bytes)).rotate().resize({ width: 1000, withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 78 }).toBuffer({ resolveWithObject: true });
+        images[id] = { data, width: info.width, height: info.height };
+      } catch (error) {
+        console.error("PDF picture failed", { id, error: error instanceof Error ? error.message : error });
+      }
+    })
+  );
+  return images;
+}

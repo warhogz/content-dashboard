@@ -16,23 +16,23 @@ import type { PlannedDay, PlannedWeek, ProjectKey } from "@/lib/types";
   Built on the server (app/api/plan/pdf), so it looks the same from an iPhone and from a computer.
 */
 
-const W = 390;
-const PAD = 20;
-const INNER = W - PAD * 2;
+export const W = 390;
+export const PAD = 20;
+export const INNER = W - PAD * 2;
 /** No height: the page grows with its content, so nothing is ever cut or pushed over something else. */
-const PAGE_SIZE = { width: W } as unknown as [number, number];
+export const PAGE_SIZE = { width: W } as unknown as [number, number];
 
-const BG = "#f3f0ed";
-const INK = "#121113";
-const SOFT = "#6d6a6c";
-const FAINT = "#a6a2a3";
-const WINE = "#6e2639";
-const BLUE = "#0061fe";
+export const BG = "#f3f0ed";
+export const INK = "#121113";
+export const SOFT = "#6d6a6c";
+export const FAINT = "#a6a2a3";
+export const WINE = "#6e2639";
+export const BLUE = "#0061fe";
 
 const fontFile = (name: string) => path.join(process.cwd(), "assets", "fonts", name);
 
 let fontsReady = false;
-function prepareFonts() {
+export function prepareFonts() {
   if (fontsReady) return;
   Font.register({
     family: "Inter",
@@ -77,7 +77,7 @@ export function planPdfDays({ account, month, week, slots, cards }: PlanPdfInput
 /* ---------- Words ---------- */
 
 /** Inter has no emoji: without this they print as empty boxes. */
-const clean = (text: string) => text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
+export const clean = (text: string) => text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
 
 function kindName(card: PlanCard) {
   if (card.kind === "carousel") return card.number != null ? `System Carousel ${String(card.number).padStart(3, "0")}` : "System Carousel";
@@ -98,16 +98,16 @@ const narrow = (title: string) =>
     .map((word) => (word.length > 10 ? `${word.slice(0, 8)}…` : word))
     .join(" ");
 
-function plural(count: number, one: string, few: string, many: string) {
+export function plural(count: number, one: string, few: string, many: string) {
   const tens = count % 100;
   const ones = count % 10;
   if (tens > 10 && tens < 20) return many;
   return ones === 1 ? one : ones > 1 && ones < 5 ? few : many;
 }
 
-const webLink = (value: string | null) => (value && /^https?:\/\//i.test(value.trim()) ? value.trim() : null);
+export const webLink = (value: string | null) => (value && /^https?:\/\//i.test(value.trim()) ? value.trim() : null);
 const refLink = (card: PlanCard) => webLink(card.ref_url ? cleanRefUrl(card.ref_url) : null);
-const isDropbox = (link: string) => /^https?:\/\/([^/]+\.)?dropbox\.com\//i.test(link);
+export const isDropbox = (link: string) => /^https?:\/\/([^/]+\.)?dropbox\.com\//i.test(link);
 const metaOf = (card: PlanCard) => clean([card.project_name, card.room_zone].filter(Boolean).join(" · "));
 const dayId = (item: DayPlan) => `${item.week}-${item.day}`;
 const weekName = (week: PlannedWeek) => `Неделя ${week.replace("week_", "")}`;
@@ -115,7 +115,7 @@ const hasPage = (item: DayPlan) => Boolean(item.main || item.backups.length);
 
 /* ---------- Small pieces ---------- */
 
-function DropboxMark({ size, color = "#fff" }: { size: number; color?: string }) {
+export function DropboxMark({ size, color = "#fff" }: { size: number; color?: string }) {
   return (
     <Svg viewBox="0 0 24 24" style={{ width: size, height: size }}>
       <Path fill={color} d="M6 1.8 0 5.7l6 3.9 6-3.9-6-3.9Zm12 0-6 3.9 6 3.9 6-3.9-6-3.9ZM0 13.5l6 3.9 6-3.9-6-3.9-6 3.9Zm18-3.9-6 3.9 6 3.9 6-3.9-6-3.9ZM6 18.7l6 3.9 6-3.9-6-3.9-6 3.9Z" />
@@ -123,7 +123,7 @@ function DropboxMark({ size, color = "#fff" }: { size: number; color?: string })
   );
 }
 
-function Arrow({ size, color }: { size: number; color: string }) {
+export function Arrow({ size, color }: { size: number; color: string }) {
   return (
     <Svg viewBox="0 0 24 24" style={{ width: size, height: size }}>
       <Path d="M7 17 17 7M8 7h9v9" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -139,7 +139,7 @@ function Chevron({ size, color }: { size: number; color: string }) {
   );
 }
 
-function WineFill({ width, height, id }: { width: number; height: number; id: string }) {
+export function WineFill({ width, height, id }: { width: number; height: number; id: string }) {
   return (
     <Svg viewBox={`0 0 ${width} ${height}`} style={{ position: "absolute", left: 0, top: 0, width, height }}>
       <Defs>
@@ -155,7 +155,7 @@ function WineFill({ width, height, id }: { width: number; height: number; id: st
 }
 
 /** Page head: deep burgundy behind the white text, then a long eased fade into the page colour with no edge. */
-const FADE_HEIGHT = 480;
+export const FADE_HEIGHT = 480;
 const FADE_FROM = 0.55;
 const FADE_STOPS = (() => {
   const mix = (a: string, b: string, t: number) =>
@@ -167,7 +167,7 @@ const FADE_STOPS = (() => {
   });
 })();
 
-function WineFade({ id }: { id: string }) {
+export function WineFade({ id }: { id: string }) {
   return (
     <Svg viewBox={`0 0 ${W} ${FADE_HEIGHT}`} style={{ position: "absolute", left: 0, top: 0, width: W, height: FADE_HEIGHT }}>
       <Defs>
@@ -182,7 +182,7 @@ function WineFade({ id }: { id: string }) {
   );
 }
 
-function Pill({ children, color = INK, background = "#fff" }: { children: string; color?: string; background?: string }) {
+export function Pill({ children, color = INK, background = "#fff" }: { children: string; color?: string; background?: string }) {
   return (
     <View style={{ height: 28, borderRadius: 14, paddingHorizontal: 12, backgroundColor: background, justifyContent: "center" }}>
       <Text style={{ fontSize: 12, fontWeight: 600, color }}>{children}</Text>

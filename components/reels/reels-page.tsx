@@ -10,6 +10,7 @@ import { useAccount, ACCOUNT_LABEL } from "@/components/account-context";
 import { useToast } from "@/components/ui/toast";
 import { Atmosphere } from "@/components/atmosphere";
 import { CopyLinkButton } from "@/components/copy-link";
+import { usePdfDownload } from "@/components/use-pdf-download";
 import { calendarDay } from "@/lib/time";
 import { useCountUp } from "@/components/use-count-up";
 import { ReelCard, ReelCover } from "@/components/reels/reel-card";
@@ -241,13 +242,15 @@ export function ReelsPage({
     setPicked([]);
   }, []);
 
-  const exportPdf = useCallback(() => {
+  // The file is made on the server and downloads at once (no print dialog).
+  const pdf = usePdfDownload();
+  const exportPdf = useCallback(async () => {
     if (!picked.length) return;
     // Keep the order the reels are shown in.
     const order = visible.map((card) => card.id).filter((id) => pickedSet.has(id));
     const rest = picked.filter((id) => !order.includes(id));
-    router.push(`/print/reels?account=${account}&ids=${[...order, ...rest].join(",")}`);
-  }, [picked, pickedSet, visible, router, account]);
+    if (await pdf.download(`/api/reels/pdf?account=${account}&ids=${[...order, ...rest].join(",")}&v=${Date.now()}`)) stopPicking();
+  }, [picked, pickedSet, visible, account, pdf, stopPicking]);
 
   /* ---------- Changes: shown at once, rolled back if the server says no ---------- */
 
@@ -653,13 +656,13 @@ export function ReelsPage({
         </button>
         <button
           type="button"
-          disabled={!picked.length}
+          disabled={!picked.length || pdf.busy}
           onClick={exportPdf}
           className="wine ml-auto inline-flex h-12 items-center gap-3 whitespace-nowrap rounded-full pl-5 pr-2.5 text-[15px] font-medium transition disabled:opacity-40 sm:ml-1"
         >
-          <span><span className="hidden sm:inline">Экспорт в </span>PDF</span>
+          <span>{pdf.busy ? "Готовим…" : <><span className="hidden sm:inline">Скачать </span>PDF</>}</span>
           <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
-            <FileDown className="h-4 w-4" />
+            <FileDown className={cn("h-4 w-4", pdf.busy && "animate-pulse")} />
           </span>
         </button>
       </div>
