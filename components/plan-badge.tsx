@@ -11,9 +11,10 @@ const MONTHS_GEN = ["января", "февраля", "марта", "апрел�
  * «В плане · 18 дек» on a reel or carousel card.
  * Wine while the day is ahead (or today); once the day has passed and it is still not marked published, it glows red.
  * Once published, a passed day is not shown: the published mark says it all.
+ * Nor is a passed day where it was only a backup: a backup is not meant to come out.
  */
 export function PlanBadge({ place, published, className }: { place: PlanPlace | null | undefined; published: boolean; className?: string }) {
-  if (!place || (place.past && published)) return null;
+  if (!place || (place.past && (published || place.backup))) return null;
   const date = place.today ? "сегодня" : `${place.day} ${MONTHS_SHORT[place.month]}`;
   const late = place.past;
   const title = late
