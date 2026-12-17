@@ -20,6 +20,7 @@ import { deleteCardAction, duplicateCardAction, setReelPlaceAction, setReelPubli
 import { isNewReel, isReelType, NEW_FOR_DAYS, reelState, reelStateChange, reelStateMeta, sortReels, stateMessage, type ReelState } from "@/lib/reels";
 import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { upcomingPlanWeek } from "@/lib/plan/week";
+import { planPlaces } from "@/lib/plan/placed";
 import { carouselShelf, formatCarouselNumber, plural, slidesLabel } from "@/lib/carousels";
 import { CarouselCover } from "@/components/carousels/carousel-parts";
 import { PublishedLight } from "@/components/plan/plan-ui";
@@ -197,6 +198,8 @@ export function ReelsPage({
 
   const week = useMemo(() => (plan ? upcomingPlanWeek(plan.slots, plan.cards, account, new Date(now)) : null), [plan, account, now]);
   const weekPlanned = week ? week.filter((day) => day.card).length : 0;
+  // «В плане · 18 дек» on each card that stands in the plan of this account.
+  const places = useMemo(() => (plan ? planPlaces(plan.slots, account, now) : new Map()), [plan, account, now]);
 
   const usedTypes = useMemo(() => {
     const ids = new Set(scoped.map((card) => card.type_id));
@@ -616,6 +619,7 @@ export function ReelsPage({
                 key={card.id}
                 card={card}
                 state={stateOf(card)}
+                planned={places.get(card.id)}
                 editable={editable}
                 index={index}
                 picked={pickedSet.has(card.id)}

@@ -6,6 +6,8 @@ import { coverCandidates } from "@/lib/dropbox-links";
 import { reelStateMeta, shortDate, stateDate, type ReelState } from "@/lib/reels";
 import { cn } from "@/lib/utils";
 import type { ContentCard } from "@/lib/types";
+import type { PlanPlace } from "@/lib/plan/placed";
+import { PlanBadge } from "@/components/plan-badge";
 
 export function ReelCover({
   src,
@@ -98,6 +100,7 @@ export function publishedLabel(state: ReelState, publishedAt: string | null | un
 function ReelCardBase({
   card,
   state,
+  planned,
   editable,
   index,
   picked,
@@ -108,6 +111,8 @@ function ReelCardBase({
 }: {
   card: ContentCard;
   state: ReelState;
+  /** Its date in the plan, if it stands there. */
+  planned?: PlanPlace | null;
   editable: boolean;
   index: number;
   picked: boolean;
@@ -138,10 +143,14 @@ function ReelCardBase({
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.2),transparent_26%,transparent_62%,rgba(0,0,0,.25))]" />
 
       <div className="absolute inset-x-2.5 top-2.5 flex items-start gap-1.5">
-        <span className="frost inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium sm:h-[26px] sm:px-2.5 sm:text-[12px]">
-          <StateDot state={state} />
-          {meta.short}
-        </span>
+        {/* State, and under it the day it stands in the plan. */}
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <span className="frost inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium sm:h-[26px] sm:px-2.5 sm:text-[12px]">
+            <StateDot state={state} />
+            {meta.short}
+          </span>
+          {state === "trash" ? null : <PlanBadge place={planned} published={published} />}
+        </div>
         {editable && card.is_pinned ? (
           <span className="frost grid h-6 w-6 place-items-center rounded-full sm:h-[26px] sm:w-[26px]" title="Закреплён">
             <Pin className="h-3 w-3" />

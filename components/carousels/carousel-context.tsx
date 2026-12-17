@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 import type { CarouselPatch } from "@/lib/supabase/carousel-actions";
 import { CarouselRow, CarouselStatusEventRow, CarouselStatusRow } from "@/lib/types";
 import type { CarouselShelf } from "@/lib/carousels";
+import type { PlanPlace } from "@/lib/plan/placed";
 
 export type CarouselStore = {
   editable: boolean;
@@ -19,6 +20,8 @@ export type CarouselStore = {
   open: (carousel: CarouselRow) => void;
   edit: (carousel: CarouselRow) => void;
   uploadImage: (file: File) => Promise<string | null>;
+  /** carousel id → its date in the plan («В плане · 18 дек» on the card). */
+  planned?: Map<string, PlanPlace>;
 };
 
 export const CarouselStoreContext = createContext<CarouselStore | null>(null);

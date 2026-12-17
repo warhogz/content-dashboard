@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanBadge } from "@/components/plan-badge";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, Clock3, EyeOff, GripVertical, Link2, SlidersHorizontal, Upload, X } from "lucide-react";
 import { useCarouselPick, useCarouselStore } from "@/components/carousels/carousel-context";
@@ -198,6 +199,7 @@ function CarouselCardBase({ carousel, dragHandle, dragging = false, index = 0 }:
                 +{otherFlags.length - 3}
               </span>
             ) : null}
+            <PlanBadge place={store.planned?.get(carousel.id)} published={Boolean(carousel.published_at) || store.statusById.get(carousel.status_id)?.slug === "published"} />
             {carousel.publish_on && !carousel.published_at ? (
               <span className="frost hidden h-[26px] items-center gap-1 rounded-full px-2.5 text-[12px] font-medium sm:inline-flex" title="План публикации">
                 <CalendarDays className="h-3 w-3" />

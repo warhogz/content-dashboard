@@ -176,6 +176,9 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 @keyframes drift3{to{transform:translate(120px,-60px) scale(1.2)}}
 @keyframes pulseDot{50%{box-shadow:0 0 0 7px rgba(143,58,80,.05)}}
 @keyframes twinkle{50%{opacity:.55;transform:scale(.8)}}
+/* «Было в плане»: the day has passed and the item is not out — a soft red glow that breathes. */
+@keyframes planLate{0%,100%{box-shadow:0 0 0 0 rgba(214,72,72,.55),0 6px 14px -6px rgba(201,58,68,.7)}50%{box-shadow:0 0 0 5px rgba(214,72,72,0),0 6px 18px -4px rgba(201,58,68,.9)}}
+@media (prefers-reduced-motion:reduce){[class*="planLate"]{animation:none!important}}
 @keyframes growY{from{transform:scaleY(0)}}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes bump{40%{transform:scale(1.35)}}

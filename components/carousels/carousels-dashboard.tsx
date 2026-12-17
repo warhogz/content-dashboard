@@ -35,6 +35,8 @@ import { resolveCardPreviewUrl } from "@/lib/dropbox-links";
 import { ACCOUNT_PARAM, accountToParam } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { usePdfDownload } from "@/components/use-pdf-download";
+import { planPlaces } from "@/lib/plan/placed";
+import type { PlanSlots } from "@/lib/plan/board";
 import { bigNumberClass } from "@/lib/num-size";
 import { optimizeImageForUpload } from "@/lib/image-optimizer";
 import {
@@ -164,7 +166,7 @@ function applyPatch(carousel: CarouselRow, patch: CarouselPatch): CarouselRow {
   return next;
 }
 
-export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPageData; editable: boolean; feed?: FeedPostsData }) {
+export function CarouselsDashboard({ data, editable, feed, planSlots }: { data: CarouselsPageData; editable: boolean; feed?: FeedPostsData; planSlots?: PlanSlots }) {
   const router = useRouter();
   // `push` is stable; the toast object itself changes with every toast and would re-render every card.
   const { push: notify } = useToast();
@@ -368,8 +370,11 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
 
   const labels = useMemo(() => customFlags(carousels), [carousels]);
 
+  const planned = useMemo(() => (planSlots ? planPlaces(planSlots, account, now) : undefined), [planSlots, account, now]);
+
   const store: CarouselStore = useMemo(
     () => ({
+      planned,
       editable,
       statuses,
       statusById,
@@ -388,7 +393,7 @@ export function CarouselsDashboard({ data, editable, feed }: { data: CarouselsPa
       },
       uploadImage
     }),
-    [editable, statuses, statusById, events, labels, now, update, marks, uploadImage]
+    [planned, editable, statuses, statusById, events, labels, now, update, marks, uploadImage]
   );
 
   const createCarousel = async (input: { number: number; title: string; status_id: string }) => {
