@@ -718,7 +718,7 @@ export function AdminPlan({
         </div>
       </PlanSheet>
 
-      <PlanItemViewer itemId={viewItemId} onClose={closeViewer} />
+      <PlanItemViewer itemId={viewItemId} catalogs={catalogs} onClose={closeViewer} />
 
       <ConfirmDialog
         open={Boolean(removal)}
